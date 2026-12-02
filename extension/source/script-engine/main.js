@@ -1,4 +1,4 @@
-// PT-MCP Script Module entry point. ES5 only.
+// Packet Tracer MCP Script Module entry point. ES5 only.
 var PTMCP = PTMCP || {};
 
 PTMCP.HtmlWindow = function () {
@@ -13,7 +13,7 @@ PTMCP.HtmlWindow.prototype.show = function () {
     var self = this;
     if (!this.webviewId || webViewManager.getWebView(this.webviewId) == null) {
         this.webview = webViewManager.createWebView(
-            "PT MCP Bridge", "this-sm:index.html", 760, 480
+            "Packet Tracer MCP Bridge", "this-sm:index.html", 760, 480
         );
         this.webviewId = this.webview.getWebViewId();
         this.webview.registerEvent("closed", this, this.onClosed);
@@ -42,7 +42,7 @@ function ptmcpOpenWindow() {
 
 function ptmcpLog(message) {
     if (typeof dprint === "function") {
-        PTMCP.safe(function () { dprint("[PT-MCP] " + message); }, null);
+        PTMCP.safe(function () { dprint("[Packet Tracer MCP] " + message); }, null);
     }
 }
 
@@ -140,7 +140,7 @@ PTMCP.startMailbox = function () {
 function main() {
     try {
         var menu = ipc.appWindow().getMenuBar().getExtensionsPopupMenu();
-        _ptmcpMenuUuid = menu.insertItem("", "PT MCP Bridge");
+        _ptmcpMenuUuid = menu.insertItem("", "Packet Tracer MCP Bridge");
         var item = menu.getMenuItemByUuid(_ptmcpMenuUuid);
         item.registerEvent("onClicked", null, ptmcpOpenWindow);
     } catch (error) {

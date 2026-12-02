@@ -147,7 +147,7 @@
     }
 
     function boot() {
-        addLog("PT MCP Bridge starting");
+        addLog("Packet Tracer MCP Bridge starting");
         if (!readConfig()) {
             setStatus("bad", "waiting for server config");
             scheduleReconnect();

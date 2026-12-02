@@ -1,4 +1,4 @@
-// PT-MCP Script Module utilities.
+// Packet Tracer MCP Script Module utilities.
 // IMPORTANT: this file runs in Packet Tracer's Script Engine (ES5 only).
 var PTMCP = PTMCP || {};
 

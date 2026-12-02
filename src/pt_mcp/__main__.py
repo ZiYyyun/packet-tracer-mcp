@@ -59,11 +59,15 @@ def main(argv: list[str] | None = None) -> None:
     adapter: FakeAdapter | ExtensionAdapter
     if fake:
         adapter = FakeAdapter()
-        LOG.info("PT-MCP %s starting with the Fake Adapter", __version__)
+        LOG.info("Packet Tracer MCP %s starting with the Fake Adapter", __version__)
     else:
         bridge = Bridge(settings)
         adapter = ExtensionAdapter(bridge)
-        LOG.info("PT-MCP %s starting; bridge config: %s", __version__, settings.bridge_file)
+        LOG.info(
+            "Packet Tracer MCP %s starting; bridge config: %s",
+            __version__,
+            settings.bridge_file,
+        )
 
     @asynccontextmanager
     async def lifespan(_server):  # type: ignore[no-untyped-def]

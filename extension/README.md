@@ -1,4 +1,4 @@
-# PT-MCP Script Module
+# Packet Tracer MCP Script Module
 
 这是运行在 Packet Tracer 进程内的扩展源码。它不依赖 PT 安装目录中的私有文件，通过官方 Script Module + IPC API 工作。
 
@@ -38,7 +38,7 @@ powershell -ExecutionPolicy Bypass -File scripts/build_extension_bundle.ps1
 | 项 | 建议值 |
 | --- | --- |
 | ID | `com.ptmcp.bridge` |
-| Name | `PT MCP Bridge` |
+| Name | `Packet Tracer MCP Bridge` |
 | Version | `0.1.0` |
 | Startup | `On Startup`（若隐藏窗口不可用，退化为按需打开） |
 | Password | 不设置，便于二次打包 |
@@ -61,7 +61,7 @@ powershell -ExecutionPolicy Bypass -File scripts/build_extension_bundle.ps1
 3. 在 Script Engine 中添加 `pt-mcp.bundle.js`（或按上面的顺序添加 10 个文件）；用 `Start` 检查是否有语法/加载错误。
 4. 在 Custom Interfaces 中按相对路径添加 `index.html`、`interface.js`、`styles.css`。
 5. 在 Security Privileges 中勾选最小权限。
-6. 点击 `Start`，再通过 `Extensions → PT MCP Bridge` 打开窗口，确认状态为 `connected`。
+6. 点击 `Start`，再通过 `Extensions → Packet Tracer MCP Bridge` 打开窗口，确认状态为 `connected`。
 7. 保存/导出为 `pt-mcp.pts`，放入 `extension/dist/`（仓库不提交二进制）。
 8. 记录 SHA-256；在干净 PT 配置中重新添加一次，确认可加载。
 
@@ -79,7 +79,7 @@ powershell -ExecutionPolicy Bypass -File scripts/build_extension_bundle.ps1
 ## 真机联调检查表
 
 1. 启动 MCP Server，确认用户目录出现 `bridge.json` 与 `bridge/` 邮箱目录。
-2. 安装 `.pts`，`Start`，打开 `Extensions → PT MCP Bridge`；窗口显示 `connected`。
+2. 安装 `.pts`，`Start`，打开 `Extensions → Packet Tracer MCP Bridge`；窗口显示 `connected`。
 3. 调用 `pt_status`：`connected=true`，`channel=websocket`，`compatibility.status=tested`。
 4. 依次调用 `pt_new_project(confirm=true)` → `pt_list_catalog` → `pt_add_device` → `pt_add_link` → `pt_get_topology`。
 5. 调用 `pt_cli` 配置接口地址，`pt_verify_connectivity` 验证 ping，`pt_save_project` 保存。

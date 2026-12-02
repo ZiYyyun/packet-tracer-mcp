@@ -9,7 +9,7 @@ description = "MCP server for Cisco Packet Tracer, bridged through an in-app PT 
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
-authors = [{ name = "PT-MCP contributors" }]
+authors = [{ name = "Packet Tracer MCP contributors" }]
 keywords = ["mcp", "cisco", "packet-tracer", "network", "automation"]
 dependencies = [
   "mcp>=2.3,<3",

@@ -15,7 +15,7 @@ from .resources import register_resources
 from .tools import register_tools
 
 INSTRUCTIONS = """\
-PT-MCP drives Cisco Packet Tracer on this machine. Start with pt_status, then
+Packet Tracer MCP drives Cisco Packet Tracer on this machine. Start with pt_status, then
 pt_get_topology before changing anything. Use pt_list_catalog to discover model
 and port names valid for the installed Packet Tracer version. Prefer small,
 verifiable steps: add devices and links, configure, then call
@@ -30,7 +30,7 @@ def create_server(
     lifespan: Callable[[Any], AbstractAsyncContextManager[Any]] | None = None,
 ) -> MCPServer:
     server = MCPServer(
-        name="pt-mcp",
+        name="packet-tracer-mcp",
         version=__version__,
         instructions=INSTRUCTIONS,
         lifespan=lifespan,

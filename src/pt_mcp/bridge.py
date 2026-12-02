@@ -72,7 +72,7 @@ class Bridge:
             )
         self.settings.write_bridge_config(self.port)
         LOG.info(
-            "PT-MCP bridge ready: ws=%s mailbox=%s",
+            "Packet Tracer MCP bridge ready: ws=%s mailbox=%s",
             f"127.0.0.1:{self.port}" if self.port else "unavailable",
             self.settings.mailbox_dir,
         )
@@ -87,7 +87,7 @@ class Bridge:
             except Exception:  # pragma: no cover - defensive shutdown
                 LOG.debug("Error while closing bridge server", exc_info=True)
             self._server = None
-        LOG.info("PT-MCP bridge stopped")
+        LOG.info("Packet Tracer MCP bridge stopped")
 
     # ------------------------------------------------------------------
     # WebSocket channel
@@ -175,7 +175,7 @@ class Bridge:
                     PTError(
                         "BRIDGE_DISCONNECTED",
                         "Packet Tracer extension disconnected",
-                        hint="Reopen Extensions > PT MCP Bridge in Packet Tracer",
+                        hint="Reopen Extensions > Packet Tracer MCP Bridge in Packet Tracer",
                     )
                 )
         if ws is not None:
@@ -216,7 +216,7 @@ class Bridge:
             raise PTError(
                 "BRIDGE_DISCONNECTED",
                 "Packet Tracer extension disconnected during the request",
-                hint="Reopen Extensions > PT MCP Bridge in Packet Tracer",
+                hint="Reopen Extensions > Packet Tracer MCP Bridge in Packet Tracer",
             ) from exc
         except TimeoutError as exc:
             self._pending_ws.pop(request_id, None)

@@ -1,4 +1,4 @@
-# PT-MCP
+# Packet Tracer MCP
 
 本地 MCP Server，用结构化工具驱动 Cisco Packet Tracer。调用链：
 
@@ -77,7 +77,7 @@ powershell -ExecutionPolicy Bypass -File scripts/build_extension_bundle.ps1
 2. `Extensions -> Scripting -> Configure PT Script Modules...`。
 3. `Add...`，选择打包好的 `pt-mcp.pts`（见 `extension/README.md` 的打包步骤）。
 4. 确认最小权限并 `Start`。
-5. `Extensions -> PT MCP Bridge` 打开状态窗口，显示 `connected`。
+5. `Extensions -> Packet Tracer MCP Bridge` 打开状态窗口，显示 `connected`。
 
 扩展源码位于 `extension/source`，尚未附带已打包 `.pts`；打包需要 PT 的 Scripting Interface（官方格式为加密容器，不能由本仓库直接生成）。
 
@@ -86,7 +86,7 @@ powershell -ExecutionPolicy Bypass -File scripts/build_extension_bundle.ps1
 ```json
 {
   "mcpServers": {
-    "pt-mcp": {
+    "packet-tracer-mcp": {
       "command": "uv",
       "args": [
         "run",

@@ -1,4 +1,4 @@
-"""Local configuration and bridge discovery for PT-MCP."""
+"""Local configuration and bridge discovery for Packet Tracer MCP."""
 
 from __future__ import annotations
 

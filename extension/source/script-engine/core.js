@@ -1,4 +1,4 @@
-// PT-MCP method dispatcher. ES5 only.
+// Packet Tracer MCP method dispatcher. ES5 only.
 var PTMCP = PTMCP || {};
 
 PTMCP.methods = {};
@@ -45,7 +45,7 @@ PTMCP.dispatch = function (method, paramsJson) {
                 "UNSUPPORTED",
                 "Method " + method + " is not supported by this extension version",
                 false,
-                "Update the PT-MCP .pts extension or the MCP server"
+                "Update the Packet Tracer MCP .pts extension or the MCP server"
             );
         }
         var data = fn(params || {});

@@ -58,7 +58,7 @@ class ExtensionAdapter:
         if not self.bridge.ws_connected and not self.bridge.mailbox_alive():
             local["hint"] = (
                 "Open Packet Tracer and enable Extensions > Scripting > "
-                "Configure PT Script Modules, then open Extensions > PT MCP Bridge."
+                "Configure PT Script Modules, then open Extensions > Packet Tracer MCP Bridge."
             )
             return local
         try:
