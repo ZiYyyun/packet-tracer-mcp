@@ -1,0 +1,21 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+dist/
+build/
+*.egg-info/
+*.pkt
+*.pka
+*.pts
+.env
+.screenshots/
+.trae-html-share-packages/
+*.log
+
+# Generated extension artifacts: keep the directory, ignore build outputs.
+!extension/dist/
+extension/dist/*
+!extension/dist/.gitkeep

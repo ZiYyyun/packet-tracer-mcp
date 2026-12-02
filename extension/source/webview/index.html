@@ -1,0 +1,33 @@
+<!doctype html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>PT MCP Bridge</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <header>
+        <div>
+            <h1>PT MCP Bridge</h1>
+            <p class="sub">Packet Tracer Script Module bridge</p>
+        </div>
+        <div class="status">
+            <span id="dot" class="dot"></span>
+            <span id="status">starting</span>
+        </div>
+    </header>
+    <section class="meta">
+        <div>PT: <strong id="pt-version">-</strong></div>
+        <div>Extension: <strong id="ext-version">-</strong></div>
+        <div>Port: <strong id="port">-</strong></div>
+    </section>
+    <section class="log-wrap">
+        <div class="log-title">Recent activity</div>
+        <div id="log" class="log"></div>
+    </section>
+    <footer>
+        Close this window at any time; the file mailbox keeps working.
+    </footer>
+    <script src="interface.js"></script>
+</body>
+</html>
