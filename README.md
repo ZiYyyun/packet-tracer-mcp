@@ -1,87 +1,98 @@
-# Packet Tracer MCP
+<div align="center">
 
-本地 MCP Server，用结构化工具驱动 Cisco Packet Tracer。调用链：
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:0B1220,45:0F2A4A,100:0EA5E9&height=210&section=header&text=Packet%20Tracer%20MCP&fontSize=46&fontColor=ffffff&animation=fadeIn&fontAlignY=36&desc=Drive%20Cisco%20Packet%20Tracer%20from%20any%20MCP%20client&descAlignY=58&descSize=15" alt="Packet Tracer MCP" width="100%" />
 
-```text
-MCP Client -> pt-mcp (Python) -> 127.0.0.1 WebSocket / 文件邮箱
-           -> PT Script Module (.pts) -> PT IPC API -> 拓扑 / CLI / 仿真
+<a href="https://github.com/ZiYyyun/packet-tracer-mcp">
+  <img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=600&size=19&pause=1200&color=38BDF8&center=true&vCenter=true&width=760&lines=Build+topologies+with+natural+language;Configure+IOS+devices+through+MCP;Verify+connectivity+end-to-end;Inspect+and+edit+.pkt%2F.pka+offline" alt="Typing animation" />
+</a>
+
+<p>
+  <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python" />
+  <img src="https://img.shields.io/badge/MCP-2.x-0EA5E9?style=for-the-badge" alt="MCP" />
+  <img src="https://img.shields.io/badge/Packet%20Tracer-9.0.1-1BA0D7?style=for-the-badge" alt="Packet Tracer" />
+  <img src="https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge" alt="License" />
+  <img src="https://img.shields.io/badge/Tests-20%20passed-16A34A?style=for-the-badge" alt="Tests" />
+</p>
+
+<p>
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#tools">Tools</a> ·
+  <a href="#offline-editing">Offline editing</a> ·
+  <a href="#compatibility">Compatibility</a> ·
+  <a href="#security">Security</a>
+</p>
+
+</div>
+
+<img src="docs/assets/topology-demo.gif" alt="Animated Packet Tracer topology: PC, switch, router and Internet with a moving ICMP packet" width="100%" />
+
+**Packet Tracer MCP** 把 Cisco Packet Tracer 变成一个可被任意 MCP 客户端驱动的网络实验室：用自然语言建拓扑、配 IOS、跑 ping/PDU、保存工程；不启动 PT 时，也能直接检查和编辑 `.pkt/.pka`。
+
+> **Local-first.** 所有通信仅在本机回环；写操作可审计、可备份；不暴露任意 JavaScript 执行；不绕过 `.pka` 密码或读取答案。
+
+| Feature | What it gives you |
+| --- | --- |
+| **Live control** | WebSocket + token 连接 PT Script Module，直接操作拓扑、CLI、仿真与截图。 |
+| **Offline editing** | 无需启动 PT，直接读取或修改 `.pkt/.pka` 的设备名、位置、主机 IP 与 IOS 配置。 |
+| **Version-aware** | 握手携带 PT/扩展/协议版本；能力缺失返回 `UNSUPPORTED`，不猜测替代 API。 |
+| **Testable by design** | Fake Adapter 覆盖全部工具契约；协议、路径安全、离线回环都有自动化测试。 |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Client["MCP Client"] -->|stdio / HTTP| Server["packet-tracer-mcp"]
+    Server <-->|WebSocket + token| Bridge["PT Script Module WebView"]
+    Server -.->|file mailbox| Mailbox[("bridge/")]
+    Bridge --> Engine["Script Engine (ES5)"]
+    Engine <--> Core["Packet Tracer Core"]
+    Server --> Offline["Offline .pkt / .pka engine"]
+    Offline --> Files[(".pkt / .pka")]
 ```
 
-## 第一版能力（v0.1）
+一条 MCP Server，两条路径：
 
-- 状态与硬件目录：`pt_status`、`pt_list_catalog`
-- 工程：`pt_new_project`、`pt_open_project`、`pt_save_project`
-- 拓扑：读取拓扑、设备详情、添加/删除/重命名/移动设备、添加/删除链路、电源开关、安装模块
-- 配置：`pt_cli`（分步控制台，避免阻塞 PT 界面）、`pt_configure_host`、`pt_host_command`
-- 验证：`pt_verify_connectivity`
-- 仿真：模式切换、发送 PDU、单步/后退/重置、状态与结果
-- 视觉：`pt_screenshot`
-- **离线文件编辑**：`pt_pkt_inspect`、`pt_pkt_edit`、`pt_pkt_diff`；不启动 PT 即可检查/修改 `.pkt/.pka` 的设备名、位置、主机 IP、IOS 运行配置、电源和描述。
+- **实时路径**：WebSocket（主）+ 文件邮箱（扩展窗口关闭时兜底）。
+- **离线路径**：直接读写工程文件，适合批量修改、检查与 CI。
 
-## 当前进度（v0.1）
+## Quick start
 
-- 已完成：MCP Server、28 个工具（25 个实时 + 3 个离线）、WebSocket + 文件邮箱桥接、Fake Adapter、扩展 ES5 源码、离线编辑能力。
-- 已验证：Python 20 项测试（含 WebSocket 握手/邮箱协议/离线编辑）、Node 5 项扩展测试、MCP stdio 客户端调用（Fake 模式）、真实桥接启动/断开状态。
-- 待完成：通过 PT Scripting Interface 打包 `.pts`，并在 PT 9.0.1 上做真机联调（本仓库不伪造加密扩展文件）。
-
-## 离线编辑示例
+**Requirements:** Python 3.11+、[uv](https://docs.astral.sh/uv/)、Cisco Packet Tracer 8.2+/9.0.1。
 
 ```powershell
-# 安装可选依赖（GPL-3.0 的 pkt-core）
-uv pip install -e ".[dev,offline]"
-
-# 生成样例工程后，可由 MCP 客户端调用：
-# pt_pkt_inspect(path="C:/labs/sample.pkt")
-# pt_pkt_edit(input_path="C:/labs/sample.pkt",
-#             operations=[{"op":"rename_device","device":"R1","new_name":"CORE-R1"},
-#                         {"op":"set_host_ip","device":"PC1","ip":"192.168.1.10",
-#                          "mask":"255.255.255.0","gateway":"192.168.1.1"}])
-```
-
-支持的操作：`rename_device`、`move_device`、`set_host_ip`、`set_ios_config`、`set_power`、`set_description`。输出默认写入 `<input>.edited.<suffix>`，不改原文件；覆盖已有输出前自动备份；`.pka` 需显式 `allow_activity=true`。
-
-## 版本兼容策略
-
-- Python Server：`>=3.11`，MCP SDK 版本锁定为 `mcp>=2.3,<3`。
-- Packet Tracer：主验证 **9.0.1**，目标兼容 8.2.x；所有工具通过扩展握手返回的 `capabilities` 判断能力，缺失时返回 `UNSUPPORTED`。
-- Script Engine 代码按 **ES5** 编写（无 `let/const`、箭头函数、模板字符串、`async`）。
-- 扩展首次运行会通过 `ipc.hardwareFactory()` 读取设备/模块目录；读取失败时使用内置的兼容模型表。
-- 不依赖 PT 安装目录中的私有文件；`.pts` 由 PT 的 Scripting Interface 打包。
-
-## 安装
-
-```powershell
-# 1. 安装 uv（已安装可跳过）
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-
-# 2. 创建环境并安装
+# 1. 创建环境并安装（含离线编辑可选依赖）
 uv venv --python 3.12
 uv pip install -e ".[dev,offline]"
 
-# 3. 离线试跑（不需要 PT，使用内存 Fake Adapter）
+# 2. 先离线试跑，不需要 Packet Tracer
 $env:PT_MCP_FAKE = "1"
-uv run pt-mcp --transport stdio
+uv run pt-mcp
 ```
 
-## 安装 PT 扩展
-
-先生成 Script Engine bundle：
+连接真实 PT：
 
 ```powershell
+# 生成 Script Engine 单文件 bundle
 powershell -ExecutionPolicy Bypass -File scripts/build_extension_bundle.ps1
+
+# 启动 Server（另开终端）
+uv run pt-mcp
 ```
 
-然后：
+<details>
+<summary><b>安装 PT 扩展（.pts）</b></summary>
 
 1. 打开 Packet Tracer 9.0.1。
-2. `Extensions -> Scripting -> Configure PT Script Modules...`。
-3. `Add...`，选择打包好的 `pt-mcp.pts`（见 `extension/README.md` 的打包步骤）。
-4. 确认最小权限并 `Start`。
-5. `Extensions -> Packet Tracer MCP Bridge` 打开状态窗口，显示 `connected`。
+2. `Extensions → Scripting → Configure PT Script Modules...`。
+3. `Add...` 选择打包好的 `pt-mcp.pts`；确认最小权限并 `Start`。
+4. 打开 `Extensions → Packet Tracer MCP Bridge`，窗口显示 `connected`。
+5. 调用 `pt_status` 验证版本与能力。
 
-扩展源码位于 `extension/source`，尚未附带已打包 `.pts`；打包需要 PT 的 Scripting Interface（官方格式为加密容器，不能由本仓库直接生成）。
+`.pts` 是 PT 的加密扩展容器，必须通过 PT 的 Scripting Interface 打包；源码与步骤见 [extension/README.md](extension/README.md)。
 
-## MCP 客户端配置
+</details>
+
+MCP 客户端配置：
 
 ```json
 {
@@ -102,19 +113,108 @@ powershell -ExecutionPolicy Bypass -File scripts/build_extension_bundle.ps1
 }
 ```
 
-## 安全边界
+## Tools
 
-- 桥接仅监听 `127.0.0.1`；WebSocket 首帧必须携带令牌。
-- 令牌与邮箱配置写入用户本地目录（Windows 默认 `%LOCALAPPDATA%\\pt-mcp`），文件权限尽量限制为当前用户。
-- 文件读写限制在用户主目录（可用 `PT_MCP_ALLOWED_ROOTS` 覆盖，分号分隔）。
-- 不向 MCP 暴露任意 JavaScript 执行；扩展只接受白名单方法。
-- 不提供绕过 `.pka` 密码或读取答案的能力；离线编辑 `.pka` 必须显式 `allow_activity=true`。
-- 离线编辑默认写新文件并备份；原文件不会被静默覆盖。
+28 个工具，分两层；完整参数与错误码见 [需求文档](docs/需求文档.md)。
 
-## 限制（v0.1）
+| Group | Tools | What it does |
+| --- | --- | --- |
+| System | `pt_status`, `pt_list_catalog` | 连接、版本、能力与运行时设备/模块目录 |
+| Project | `pt_new_project`, `pt_open_project`, `pt_save_project` | 新建、打开、保存/另存，保存前备份 |
+| Topology | `pt_get_topology`, `pt_get_device_info`, `pt_add_device`, `pt_remove_device`, `pt_rename_device`, `pt_move_device`, `pt_add_module`, `pt_add_link`, `pt_remove_link`, `pt_set_power` | 设备、模块、链路与画布位置 |
+| Configure | `pt_cli`, `pt_configure_host`, `pt_host_command` | 分步 IOS 控制台、主机 IP、PC 终端命令 |
+| Verify | `pt_verify_connectivity`, `pt_set_simulation_mode`, `pt_send_pdu`, `pt_step_simulation`, `pt_get_simulation_status`, `pt_get_pdu_results`, `pt_screenshot` | ping/PDU、仿真步进、结果与截图 |
+| Offline | `pt_pkt_inspect`, `pt_pkt_edit`, `pt_pkt_diff` | 不启动 PT 的工程检查、编辑与差异比较 |
 
-- `.pts` 需手工通过 PT 的 Scripting Interface 打包；仓库提供源码与清单。
-- CLI 采用“发送-轮询-完成”的分步协议；长命令受超时限制。
-- 离线编辑当前支持字段修改，不支持设备/链路增删或从计划生成新工程。
-- 活动检查、macOS/Linux 正式支持尚未实现。
-- 真实 PT 联调前，`PT_MCP_FAKE=1` 可用于验证 MCP 工具契约。
+> 扩展在握手时上报 `capabilities`。某项 IPC 能力缺失时，对应工具返回 `UNSUPPORTED`，并给出升级/降级提示。
+
+## Offline editing
+
+安装 `.[offline]` 后，可直接修改工程文件并输出新文件：
+
+```json
+{
+  "name": "pt_pkt_edit",
+  "arguments": {
+    "input_path": "C:/labs/sample.pkt",
+    "output_path": "C:/labs/sample.edited.pkt",
+    "operations": [
+      {"op": "rename_device", "device": "R1", "new_name": "CORE-R1"},
+      {"op": "move_device", "device": "CORE-R1", "x": 320, "y": 220},
+      {"op": "set_host_ip", "device": "PC1", "ip": "10.0.0.10",
+       "mask": "255.255.255.0", "gateway": "10.0.0.1"},
+      {"op": "set_ios_config", "device": "CORE-R1",
+       "commands": ["hostname CORE-R1", "interface GigabitEthernet0/0",
+                    " ip address 10.0.0.1 255.255.255.0", " no shutdown", "end"]}
+    ]
+  }
+}
+```
+
+支持 `rename_device`、`move_device`、`set_host_ip`、`set_ios_config`、`set_power`、`set_description`。
+
+- 默认写 `<input>.edited.<suffix>`，不修改原文件；覆盖已有输出前自动备份。
+- 写后重新解析输出；失败不替换目标文件。
+- `.pka` 需显式 `allow_activity=true`；不绕过活动密码、不读取答案。
+- 离线编辑依赖可选安装的 `pkt-core`（GPL-3.0）；主包仍为 MIT。
+
+## Compatibility
+
+| Layer | Supported |
+| --- | --- |
+| Server | Python `>=3.11`；`mcp>=2.3,<3` |
+| Packet Tracer | **9.0.1** 主验证；8.2.x 在支持范围内（待真机验证） |
+| Extension | PT Script Engine（ES5）；QtWebEngine WebView |
+| Offline | `pkt-core 0.2.x`（可选） |
+| OS | Windows 10/11（当前）；macOS/Linux 后续 |
+
+`pt_status` 会返回：
+
+```json
+{
+  "compatibility": {
+    "status": "tested",
+    "min_supported": "8.2",
+    "tested": "9.0.1"
+  }
+}
+```
+
+## Security
+
+| Control | Behavior |
+| --- | --- |
+| Network | 仅绑定 `127.0.0.1`；WebSocket 首帧必须携带令牌 |
+| Origin | 校验 Host；记录 Origin；依赖令牌认证；默认关闭 CORS |
+| Files | 路径白名单；默认写新文件；覆盖前备份 |
+| Code | 扩展只接受白名单方法；不向 MCP 暴露任意 JS 执行 |
+| Activities | `.pka` 编辑需显式授权；不提供密码绕过或答案读取 |
+
+## Status
+
+- [x] MCP Server、28 个工具、Resources / Prompts
+- [x] WebSocket + 文件邮箱桥接
+- [x] PT 扩展 ES5 源码与 WebView
+- [x] 离线 `.pkt/.pka` 检查、编辑、diff
+- [x] Python 20 项 + Node 5 项测试，`ruff` / `mypy` 通过
+- [ ] 通过 PT Scripting Interface 打包 `.pts`，完成 PT 9.0.1 真机联调
+- [ ] 活动检查、macOS/Linux 正式支持
+
+## Project layout
+
+```text
+src/pt_mcp/          MCP Server、桥接、工具、离线引擎
+extension/source/    PT Script Engine (ES5) + WebView
+tests/               Python 协议/工具/离线测试
+extension/tests/     ES5 逻辑离线测试
+scripts/             扩展 bundle 与 README 动图生成脚本
+docs/                需求、开发规划、README 动图资源
+```
+
+## License
+
+主包采用 MIT；离线 extra 使用 GPL-3.0 的 `pkt-core`，单独安装、独立声明。详见 [LICENSE](LICENSE)。
+
+本项目为社区项目，与 Cisco Systems 无隶属或背书关系。
+
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:0EA5E9,100:0B1220&height=110&section=footer" alt="" width="100%" />
