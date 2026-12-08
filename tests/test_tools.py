@@ -128,3 +128,11 @@ async def test_offline_build_inspect_edit_tools(tmp_path: Path) -> None:
         "pt_pkt_diff", {"before": str(source), "after": str(output)}
     )
     assert diff.structured_content["data"]["identical"] is False
+
+    repaired = tmp_path / "repaired.pkt"
+    repair = await server.call_tool(
+        "pt_pkt_repair",
+        {"input_path": str(output), "output_path": str(repaired)},
+    )
+    assert repair.structured_content["ok"] is True
+    assert repaired.exists()

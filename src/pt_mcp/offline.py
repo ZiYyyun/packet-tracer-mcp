@@ -133,8 +133,8 @@ def inspect_project(path: Path) -> dict[str, Any]:
                 "description": engine.findtext("DESCRIPTION") or "",
                 "interfaces": row.get("interfaces", []),
                 "static_routes": row.get("static_routes", []),
-                "running_config": (row.get("config_lines") or [])[:200],
-                "running_config_truncated": len(row.get("config_lines") or []) > 200,
+                "running_config": (row.get("config_lines") or [])[:5000],
+                "running_config_truncated": len(row.get("config_lines") or []) > 5000,
             }
         )
 
@@ -210,6 +210,84 @@ def build_project(
     if backup_path:
         result["backup_path"] = str(backup_path)
     return result
+
+
+_CABLE_MAP = {
+    "eStraightThrough": "straight",
+    "eCrossOver": "cross",
+    "eSerial": "serial",
+    "eFiber": "fiber",
+    "ePhone": "phone",
+    "eCoaxial": "coaxial",
+}
+_PC_KINDS = {"pc", "laptop", "server", "tablet", "smartphone"}
+
+
+def repair_project(
+    input_path: Path,
+    output_path: Path,
+    *,
+    backup: bool = True,
+) -> dict[str, Any]:
+    """Rebuild a mixed/foreign .pkt on the internal PT 8.1.1 skeleton.
+
+    PT rejects some files that combine a 9.x version string with older or
+    minimal device templates. Rebuilding through the internal spec engine
+    produces a self-consistent 8.1.1 document while preserving devices,
+    positions, IOS config, PC IPv4 settings and links.
+    """
+    if input_path.suffix.lower() == ".pka":
+        raise PTError(
+            "UNSUPPORTED",
+            "Repairing .pka activities is not supported; only .pkt",
+        )
+    info = inspect_project(input_path)
+    spec_data = _spec_from_inspection(info)
+    result = build_project(spec_data, output_path, backup=backup)
+    result["source_version"] = info["version"]
+    result["repaired_to_version"] = result["version"]
+    return result
+
+
+def _spec_from_inspection(info: dict[str, Any]) -> dict[str, Any]:
+    devices: list[dict[str, Any]] = []
+    for device in info["devices"]:
+        entry: dict[str, Any] = {
+            "model": device["model"],
+            "name": device["name"],
+        }
+        if device.get("x") is not None:
+            entry["x"] = device["x"]
+        if device.get("y") is not None:
+            entry["y"] = device["y"]
+        if device.get("running_config"):
+            entry["config"] = list(device["running_config"])
+        if str(device.get("kind") or "").lower() in _PC_KINDS:
+            for interface in device.get("interfaces", []):
+                if interface.get("ip") and not interface.get("dhcp"):
+                    gateway = interface.get("gateway") or ""
+                    entry["ipv4"] = (
+                        f"{interface['ip']} {interface.get('mask') or ''} {gateway}"
+                    ).strip()
+                    break
+        devices.append(entry)
+
+    links: list[dict[str, Any]] = []
+    for link in info["links"]:
+        links.append(
+            {
+                "from": link["from_device"],
+                "to": link["to_device"],
+                "fromPort": link.get("from_port"),
+                "toPort": link.get("to_port"),
+                "cable": _CABLE_MAP.get(link.get("cable") or "", "straight"),
+            }
+        )
+    return {
+        "name": Path(info["path"]).stem,
+        "devices": devices,
+        "links": links,
+    }
 
 
 def edit_project(

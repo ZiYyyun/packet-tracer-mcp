@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/MCP-2.x-0EA5E9?style=for-the-badge" alt="MCP" />
   <img src="https://img.shields.io/badge/Packet%20Tracer-9.0.1-1BA0D7?style=for-the-badge" alt="Packet Tracer" />
   <img src="https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge" alt="License" />
-  <img src="https://img.shields.io/badge/Tests-21%20passed-16A34A?style=for-the-badge" alt="Tests" />
+  <img src="https://img.shields.io/badge/Tests-22%20passed-16A34A?style=for-the-badge" alt="Tests" />
 </p>
 
 <p>
@@ -115,7 +115,7 @@ MCP 客户端配置：
 
 ## Tools
 
-29 个工具，分两层；完整参数与错误码见 [需求文档](docs/需求文档.md)。
+30 个工具，分两层；完整参数与错误码见 [需求文档](docs/需求文档.md)。
 
 | Group | Tools | What it does |
 | --- | --- | --- |
@@ -124,7 +124,7 @@ MCP 客户端配置：
 | Topology | `pt_get_topology`, `pt_get_device_info`, `pt_add_device`, `pt_remove_device`, `pt_rename_device`, `pt_move_device`, `pt_add_module`, `pt_add_link`, `pt_remove_link`, `pt_set_power` | 设备、模块、链路与画布位置 |
 | Configure | `pt_cli`, `pt_configure_host`, `pt_host_command` | 分步 IOS 控制台、主机 IP、PC 终端命令 |
 | Verify | `pt_verify_connectivity`, `pt_set_simulation_mode`, `pt_send_pdu`, `pt_step_simulation`, `pt_get_simulation_status`, `pt_get_pdu_results`, `pt_screenshot` | ping/PDU、仿真步进、结果与截图 |
-| Offline | `pt_pkt_build`, `pt_pkt_inspect`, `pt_pkt_edit`, `pt_pkt_diff` | 不启动 PT 的新建、检查、编辑与差异比较 |
+| Offline | `pt_pkt_build`, `pt_pkt_inspect`, `pt_pkt_edit`, `pt_pkt_repair`, `pt_pkt_diff` | 不启动 PT 的新建、检查、编辑、修复与差异比较 |
 
 > 扩展在握手时上报 `capabilities`。某项 IPC 能力缺失时，对应工具返回 `UNSUPPORTED`，并给出升级/降级提示。
 
@@ -174,6 +174,20 @@ MCP 客户端配置：
 
 支持 `rename_device`、`move_device`、`set_host_ip`、`set_ios_config`、`set_power`、`set_description`。
 
+如果 PT 报 `Incompatible File`（常见于旧生成器把 9.x 版本号和旧设备模板混在一起），直接重建到内置的 8.1.1 骨架：
+
+```json
+{
+  "name": "pt_pkt_repair",
+  "arguments": {
+    "input_path": "C:/labs/broken.pkt",
+    "output_path": "C:/labs/broken.repaired.pkt"
+  }
+}
+```
+
+修复会保留设备名、型号、位置、IOS 配置、PC IPv4 和链路，只重建容器/模板结构。
+
 - 默认写 `<input>.edited.<suffix>`，不修改原文件；覆盖已有输出前自动备份。
 - 写后重新解析输出；失败不替换目标文件。
 - `.pka` 需显式 `allow_activity=true`；不绕过活动密码、不读取答案。
@@ -213,11 +227,11 @@ MCP 客户端配置：
 
 ## Status
 
-- [x] MCP Server、29 个工具、Resources / Prompts
+- [x] MCP Server、30 个工具、Resources / Prompts
 - [x] WebSocket + 文件邮箱桥接
 - [x] PT 扩展 ES5 源码与 WebView
-- [x] 离线 `.pkt/.pka` 新建、检查、编辑、diff
-- [x] Python 21 项 + Node 5 项测试，`ruff` / `mypy` 通过
+- [x] 离线 `.pkt/.pka` 新建、检查、编辑、修复、diff
+- [x] Python 22 项 + Node 5 项测试，`ruff` / `mypy` 通过
 - [ ] 通过 PT Scripting Interface 打包 `.pts`，完成 PT 9.0.1 真机联调
 - [ ] 活动检查、macOS/Linux 正式支持
 

@@ -112,6 +112,41 @@ def register_offline_tools(server: MCPServer, settings: Settings) -> None:
             return {"ok": False, "error": exc.to_dict()}
 
     @server.tool(
+        name="pt_pkt_repair",
+        description=(
+            "Repair a .pkt that PT rejects as incompatible, usually because it "
+            "mixes a newer version string with older/minimal device templates. "
+            "Rebuilds the topology on the internal PT 8.1.1 skeleton, preserving "
+            "devices, positions, IOS config, PC IPv4 settings and links."
+        ),
+        annotations=write,
+    )
+    async def pt_pkt_repair(
+        input_path: Annotated[str, Field(description="Source .pkt path")],
+        output_path: Annotated[
+            str | None, Field(description="Output .pkt path; defaults to <name>.repaired.pkt")
+        ] = None,
+        backup: Annotated[
+            bool, Field(description="Back up an existing output file before replacing it")
+        ] = True,
+    ) -> dict[str, Any]:
+        try:
+            source = _resolve_project(settings, input_path, must_exist=True)
+            if output_path:
+                target = _resolve_project(settings, output_path, must_exist=False)
+            else:
+                target = _resolve_project(
+                    settings,
+                    str(source.with_name(f"{source.stem}.repaired.pkt")),
+                    must_exist=False,
+                )
+            return await _wrap(
+                _in_thread(offline.repair_project, source, target, backup=backup)
+            )
+        except PTError as exc:
+            return {"ok": False, "error": exc.to_dict()}
+
+    @server.tool(
         name="pt_pkt_edit",
         description=(
             "Edit a .pkt/.pka directly and write a new file without Packet Tracer. "

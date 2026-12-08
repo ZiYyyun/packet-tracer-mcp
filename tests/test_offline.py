@@ -5,7 +5,14 @@ from pathlib import Path
 import pytest
 
 from pt_mcp.errors import PTError
-from pt_mcp.offline import build_project, diff_projects, edit_project, inspect_project
+from pt_mcp.offline import (
+    build_project,
+    diff_projects,
+    edit_project,
+    inspect_project,
+    repair_project,
+)
+from pt_mcp.pkt.ptcrypto import ptfile
 
 
 def make_sample(path: Path) -> Path:
@@ -127,6 +134,30 @@ def test_build_project_creates_openable_file(tmp_path: Path) -> None:
     assert output.exists()
     inspected = inspect_project(output)
     assert {device["name"] for device in inspected["devices"]} == {"PC1", "PC2"}
+
+
+def test_repair_mixed_version_project(tmp_path: Path) -> None:
+    source = make_sample(tmp_path / "sample.pkt")
+    mixed = tmp_path / "mixed.pkt"
+    root = ptfile.decode(source)
+    version = root.find("VERSION")
+    assert version is not None
+    version.text = "9.0.1.0858"
+    ptfile.encode(root, mixed)
+
+    repaired = tmp_path / "repaired.pkt"
+    result = repair_project(mixed, repaired)
+    assert result["source_version"] == "9.0.1.0858"
+    assert result["repaired_to_version"].startswith("8.1.")
+    reopened = inspect_project(repaired)
+    assert reopened["summary"]["devices"] == 3
+    assert reopened["summary"]["links"] == 2
+    core = next(device for device in reopened["devices"] if device["name"] == "R1")
+    assert any("192.168.1.1" in line for line in core["running_config"])
+    pc = next(device for device in reopened["devices"] if device["name"] == "PC1")
+    assert any(
+        interface.get("ip") == "192.168.1.10" for interface in pc["interfaces"]
+    )
 
 
 def test_activity_requires_explicit_flag(tmp_path: Path) -> None:
