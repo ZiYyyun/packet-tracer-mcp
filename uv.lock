@@ -293,6 +293,15 @@ wheels = [
 ]
 
 [[package]]
+name = "dsh-ptforge"
+version = "0.1.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/fe/ee/0d8f45cce9435151289c665d7bf577e9b507156ce69678a38b4c5ab7f818/dsh_ptforge-0.1.1.tar.gz", hash = "sha256:a4d3b2002d34ddd9ed2f102cb491fa5e063392298eae7a8975053c7de14d9b0d", size = 358431, upload-time = "2026-11-20T03:27:03.554Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/eb/d5/fa4974220ef8d01cf5a0c51f17a617b7cca3f4f232f77caa8202d90d1020/dsh_ptforge-0.1.1-py3-none-any.whl", hash = "sha256:c9e6f8062f7680bd39be24ac6727398cea4ede95c28d5ab99772fad0aad68b0e", size = 478519, upload-time = "2026-11-20T03:27:02.025Z" },
+]
+
+[[package]]
 name = "h11"
 version = "0.16.0"
 source = { registry = "https://pypi.org/simple" }
@@ -732,18 +741,6 @@ wheels = [
 ]
 
 [[package]]
-name = "pkt-core"
-version = "0.2.2"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "pydantic" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/9d/1e/1cbc3017d5bd7114a30997dbcca35534fbdab6144fddbf9781684eab28d7/pkt_core-0.2.2.tar.gz", hash = "sha256:6c8f57897aa64a491ea67d9ad3c7a814ad4847e2712bb40a130afcb64c11bff6", size = 1045295, upload-time = "2026-11-02T13:18:01.949Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/8c/47/4df606a899807833d2950d74e51bb49c6b984ffbfa2e2b10238fedba7290/pkt_core-0.2.2-py3-none-any.whl", hash = "sha256:ca245cea387cbf0de4d57ea8fa9e5b88b5aac8d9e364f553570dbbb3be2471c2", size = 988699, upload-time = "2026-11-02T13:17:57.429Z" },
-]
-
-[[package]]
 name = "pluggy"
 version = "1.7.0"
 source = { registry = "https://pypi.org/simple" }
@@ -757,6 +754,7 @@ name = "pt-mcp"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "dsh-ptforge" },
     { name = "mcp" },
     { name = "pydantic" },
     { name = "websockets" },
@@ -770,16 +768,13 @@ dev = [
     { name = "pytest-asyncio" },
     { name = "ruff" },
 ]
-offline = [
-    { name = "pkt-core" },
-]
 
 [package.metadata]
 requires-dist = [
+    { name = "dsh-ptforge", specifier = ">=0.1.1,<0.2" },
     { name = "mcp", specifier = ">=2.3,<3" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.13" },
     { name = "pillow", marker = "extra == 'dev'", specifier = ">=11" },
-    { name = "pkt-core", marker = "extra == 'offline'", specifier = ">=0.2.2,<0.3" },
     { name = "pydantic", specifier = ">=2.10,<3" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.24" },

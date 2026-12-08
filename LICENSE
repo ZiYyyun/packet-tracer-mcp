@@ -20,6 +20,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-Note: the optional "offline" extra depends on pkt-core, which is distributed
-under GPL-3.0-or-later. That dependency is not part of this MIT-licensed code
-and is installed separately by the user.
+Note: offline .pkt/.pka support depends on dsh-ptforge (MIT). Its ptcrypto
+subpackage includes a Twofish/EAX implementation from strykey/pka-decipher;
+that upstream project declares no license and is not covered by dsh-ptforge's
+MIT license. Review the dsh-ptforge NOTICE before commercial distribution.

@@ -1,111 +1,127 @@
-"""Offline .pkt/.pka inspection and editing.
+"""Offline .pkt/.pka inspection, building and editing.
 
-This module is deliberately isolated from the live Packet Tracer path. It uses
-the optional ``pkt-core`` dependency (GPL-3.0-or-later) only when installed.
-Without it, every function raises OFFLINE_EXTRA_MISSING with an install hint.
+The container engine is `dsh-ptforge` (MIT), which ships the PT 8.1 skeleton,
+device templates and the Twofish-EAX codec. It can open PT 9.x files too and
+re-encodes them without changing their XML version. Keep this module free of
+MCP concerns so it can be tested and used from plain Python.
 """
 
 from __future__ import annotations
 
-import dataclasses
 import ipaddress
 import os
 import shutil
+import xml.etree.ElementTree as ET
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from .errors import PTError
 
+_PTFORGE: SimpleNamespace | None = None
 
-def _pkt_core() -> Any:
+
+def _ptforge() -> SimpleNamespace:
+    global _PTFORGE
+    if _PTFORGE is not None:
+        return _PTFORGE
     try:
-        import pkt_core  # type: ignore[import-not-found]
+        from ptforge import catalog, edit, spec, state
+        from ptforge.ptcrypto import ptfile
     except ImportError as exc:
         raise PTError(
             "OFFLINE_EXTRA_MISSING",
-            "Offline .pkt/.pka support requires the optional pkt-core package",
+            "Offline .pkt/.pka support requires the dsh-ptforge package",
             recoverable=False,
-            hint='Install it with: uv pip install -e ".[offline]"',
+            hint="Install the project dependencies again: uv pip install -e .",
         ) from exc
-    return pkt_core
+    _PTFORGE = SimpleNamespace(
+        catalog=catalog, edit=edit, spec=spec, state=state, ptfile=ptfile
+    )
+    return _PTFORGE
 
 
-def _set_text(parent: Any, tag: str, value: str) -> None:
-    from pkt_core.xml.nodes import XmlElement, XmlText
-
-    node = parent.find(tag)
-    if node is None:
-        node = XmlElement(name=tag.encode("utf-8"))
-        parent.append(node)
-    node.children = [XmlText(data=str(value).encode("utf-8"))]
-    node._dirty = True
-    parent._dirty = True
-
-
-def _port_ip(port: Any) -> dict[str, str | None]:
-    element = getattr(port, "_el", None)
+def _set_text(parent: ET.Element, tag: str, value: str) -> ET.Element:
+    element = parent.find(tag)
     if element is None:
-        return {"ip": None, "mask": None, "gateway": None, "dns": None}
-    values = {}
-    for key, tag in (
-        ("ip", "IP"),
-        ("mask", "SUBNET"),
-        ("gateway", "PORT_GATEWAY"),
-        ("dns", "PORT_DNS"),
-    ):
-        node = element.find(tag)
-        text = node.text.strip() if node is not None and node.text else ""
-        values[key] = text or None
-    return values
+        element = ET.SubElement(parent, tag)
+    element.text = str(value)
+    return element
 
 
-def _select_host_port(device: Any) -> Any:
-    preferred = {"eCopperFastEthernet", "eCopperGigabitEthernet", "eCopperEthernet"}
-    ports = list(device.ports)
-    for port in ports:
-        if port.type in preferred and getattr(port, "_el", None) is not None:
-            return port
-    if ports:
-        return ports[0]
+def _device_map(root: ET.Element) -> dict[str, ET.Element]:
+    found: dict[str, ET.Element] = {}
+    for device in root.findall("NETWORK/DEVICES/DEVICE"):
+        engine = device.find("ENGINE")
+        name = engine.findtext("NAME") if engine is not None else None
+        if name:
+            found[name] = device
+    return found
+
+
+def _device(root: ET.Element, name: str) -> ET.Element:
+    devices = _device_map(root)
+    for device_name, element in devices.items():
+        if device_name.casefold() == name.casefold():
+            return element
     raise PTError(
-        "PORT_NOT_FOUND",
-        f"Device {device.name!r} has no configurable port",
-        hint="Offline host IP editing supports PC/Server/Laptop devices with an Ethernet port",
+        "DEVICE_NOT_FOUND",
+        f"Device {name!r} does not exist in the project",
+        hint="Call pt_pkt_inspect to list device names",
     )
 
 
-def _validate_ipv4(value: str, label: str) -> str:
-    try:
-        ipaddress.IPv4Address(value)
-    except ValueError as exc:
-        raise PTError("INVALID_ARGUMENT", f"Invalid IPv4 {label}: {value!r}") from exc
-    return value
-
-
-def _validate_mask(value: str) -> str:
-    try:
-        ipaddress.IPv4Network(f"0.0.0.0/{value}")
-    except ValueError as exc:
-        raise PTError("INVALID_ARGUMENT", f"Invalid subnet mask: {value!r}") from exc
-    return value
-
-
-def _running_lines(device: Any) -> list[str]:
-    engine = device.engine
+def _engine(device: ET.Element) -> ET.Element:
+    engine = device.find("ENGINE")
     if engine is None:
-        return []
-    node = engine.find("RUNNINGCONFIG")
-    if node is None:
-        return []
-    return [line.text for line in node.find_all("LINE")]
+        raise PTError("UNSUPPORTED", "Device has no ENGINE block")
+    return engine
+
+
+def _save_ref_map(root: ET.Element) -> dict[str, str]:
+    mapping: dict[str, str] = {}
+    for device in root.findall("NETWORK/DEVICES/DEVICE"):
+        engine = device.find("ENGINE")
+        if engine is None:
+            continue
+        name = engine.findtext("NAME")
+        ref = engine.findtext("SAVE_REF_ID")
+        if name and ref:
+            mapping[ref] = name
+    return mapping
+
+
+def _link_rows(root: ET.Element) -> list[dict[str, Any]]:
+    refs = _save_ref_map(root)
+    rows: list[dict[str, Any]] = []
+    for link in root.findall("NETWORK/LINKS/LINK"):
+        cable = link.find("CABLE")
+        if cable is None:
+            continue
+        ports = [element.text or "" for element in cable.findall("PORT")]
+        rows.append(
+            {
+                "type": link.findtext("TYPE"),
+                "cable": cable.findtext("TYPE"),
+                "from_device": refs.get(cable.findtext("FROM") or "", ""),
+                "to_device": refs.get(cable.findtext("TO") or "", ""),
+                "ports": ports,
+                "from_port": ports[0] if ports else "",
+                "to_port": ports[1] if len(ports) > 1 else "",
+                "up": (cable.findtext("FUNCTIONAL") or "true").lower() == "true",
+            }
+        )
+    return rows
 
 
 def inspect_project(path: Path) -> dict[str, Any]:
-    pkt_core = _pkt_core()
+    ptforge = _ptforge()
+    ptfile = ptforge.ptfile
+    state = ptforge.state
     try:
-        lab = pkt_core.open_lab(path)
-        container = pkt_core.decode(path)
+        root = ptfile.decode(path)
+        state.describe(root)
     except Exception as exc:
         raise PTError(
             "INVALID_ARGUMENT",
@@ -114,73 +130,108 @@ def inspect_project(path: Path) -> dict[str, Any]:
         ) from exc
 
     devices = []
-    ref_to_name: dict[str, str] = {}
-    for device in lab.devices:
-        if device.engine is not None:
-            save_ref = device.engine.find("SAVE_REF_ID")
-            if save_ref is not None and save_ref.text:
-                ref_to_name[save_ref.text] = device.name
-        ports = []
-        for port in device.ports:
-            address = _port_ip(port)
-            ports.append(
-                {
-                    "type": port.type,
-                    "mac": port.mac_address,
-                    "ip": address["ip"],
-                    "mask": address["mask"],
-                    "gateway": address["gateway"],
-                    "dns": address["dns"],
-                }
-            )
-        config = _running_lines(device)
+    for device in root.findall("NETWORK/DEVICES/DEVICE"):
+        engine = device.find("ENGINE")
+        if engine is None:
+            continue
+        name = engine.findtext("NAME") or ""
+        try:
+            row = state.device_state(root, name)
+        except Exception:
+            row = {"interfaces": [], "config_lines": []}
+        coord = engine.find("COORD_SETTINGS")
+        type_element = engine.find("TYPE")
+        x_text = coord.findtext("X_COORD") if coord is not None else None
+        y_text = coord.findtext("Y_COORD") if coord is not None else None
         devices.append(
             {
-                "name": device.name,
-                "model": device.model,
-                "kind": device.kind,
-                "x": device.position[0],
-                "y": device.position[1],
-                "power": device.powered,
-                "ports": ports,
-                "running_config": config[:200],
-                "running_config_truncated": len(config) > 200,
+                "name": name,
+                "model": type_element.get("model") if type_element is not None else None,
+                "kind": type_element.text if type_element is not None else None,
+                "x": float(x_text) if x_text else None,
+                "y": float(y_text) if y_text else None,
+                "power": (engine.findtext("POWER") or "true").lower() == "true",
+                "description": engine.findtext("DESCRIPTION") or "",
+                "interfaces": row.get("interfaces", []),
+                "static_routes": row.get("static_routes", []),
+                "running_config": (row.get("config_lines") or [])[:200],
+                "running_config_truncated": len(row.get("config_lines") or []) > 200,
             }
         )
 
-    links = []
-    for link in lab.links:
-        cable = link.cable
-        from_name = ref_to_name.get(cable.from_ref, "") if cable else ""
-        to_name = ref_to_name.get(cable.to_ref, "") if cable else ""
-        links.append(
-            {
-                "type": link.type,
-                "cable": link.cable_type,
-                "from_device": from_name,
-                "to_device": to_name,
-                "ports": link.port_names,
-            }
-        )
-
-    summary = lab.summary()
+    links = _link_rows(root)
+    version = root.findtext("VERSION") or ""
+    suffix = path.suffix.lower()
+    password = root.findtext(".//PASSWORD") or ""
+    is_activity = suffix == ".pka"
     return {
         "path": str(path),
         "size": path.stat().st_size,
-        "format": container.format_name,
-        "version": lab.version,
-        "summary": summary,
-        "is_activity": lab.is_activity,
-        "activity": {
-            "password_protected": bool(lab.activity_password),
-            "sections": len(lab.activity_sections),
-            "scoring_nodes": len(lab.scoring_tree),
-        }
-        if lab.is_activity
+        "format": "pka" if suffix == ".pka" else "pkt",
+        "version": version,
+        "summary": {
+            "root_tag": root.tag,
+            "version": version,
+            "is_activity": is_activity,
+            "devices": len(devices),
+            "links": len(links),
+        },
+        "is_activity": is_activity,
+        "activity": {"password_protected": bool(password)}
+        if is_activity
         else None,
         "devices": devices,
         "links": links,
     }
+
+
+def build_project(
+    spec_data: dict[str, Any],
+    output_path: Path,
+    *,
+    backup: bool = True,
+) -> dict[str, Any]:
+    ptforge = _ptforge()
+    if output_path.suffix.lower() != ".pkt":
+        raise PTError(
+            "INVALID_ARGUMENT",
+            "Offline building currently supports .pkt only",
+            hint="Use pt_pkt_edit for .pka activities",
+        )
+    if not isinstance(spec_data, dict):
+        raise PTError("INVALID_ARGUMENT", "spec must be an object")
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    backup_path = (
+        _backup_existing(output_path) if backup and output_path.exists() else None
+    )
+    temp = output_path.with_name(output_path.name + ".tmp")
+    try:
+        ptforge.spec.build_from_spec(spec_data, temp)
+        os.replace(temp, output_path)
+    except Exception as exc:
+        try:
+            temp.unlink()
+        except OSError:
+            pass
+        raise PTError(
+            "INVALID_ARGUMENT",
+            f"Could not build .pkt: {exc}",
+            hint=(
+                "Spec format: {\"devices\":[{\"model\":\"2911\",\"name\":\"R1\","
+                "\"config\":[...]}],\"links\":[{\"from\":\"R1\",\"to\":\"SW1\"}]}"
+            ),
+        ) from exc
+    info = inspect_project(output_path)
+    result = {
+        "output": str(output_path),
+        "devices": info["summary"]["devices"],
+        "links": info["summary"]["links"],
+        "version": info["version"],
+        "summary": info["summary"],
+    }
+    if backup_path:
+        result["backup_path"] = str(backup_path)
+    return result
 
 
 def edit_project(
@@ -201,10 +252,12 @@ def edit_project(
     if not operations:
         raise PTError("INVALID_ARGUMENT", "operations must not be empty")
 
-    pkt_core = _pkt_core()
+    ptforge = _ptforge()
+    ptfile = ptforge.ptfile
+    edit = ptforge.edit
+    catalog = ptforge.catalog
     try:
-        lab = pkt_core.open_lab(input_path)
-        container = pkt_core.decode(input_path)
+        root = ptfile.decode(input_path)
     except Exception as exc:
         raise PTError(
             "INVALID_ARGUMENT",
@@ -218,55 +271,74 @@ def edit_project(
             raise PTError("INVALID_ARGUMENT", f"Operation #{index} must be an object")
         kind = str(operation.get("op") or "")
         device_name = str(operation.get("device") or "")
-        device = lab.device_named(device_name) if device_name else None
+        device = _device(root, device_name) if device_name else None
         if device is None:
-            raise PTError(
-                "DEVICE_NOT_FOUND",
-                f"Device {device_name!r} does not exist in the project",
-                hint="Call pt_pkt_inspect to list device names",
-            )
+            raise PTError("INVALID_ARGUMENT", f"Operation #{index} needs 'device'")
 
         if kind == "rename_device":
             new_name = str(operation.get("new_name") or "").strip()
             if not new_name:
                 raise PTError("INVALID_ARGUMENT", "new_name is required")
-            if lab.device_named(new_name) is not None:
+            if any(
+                name.casefold() == new_name.casefold()
+                for name in _device_map(root)
+            ):
                 raise PTError("INVALID_ARGUMENT", f"Device {new_name!r} already exists")
-            device.set_name(new_name)
+            edit.rename(device, new_name)
             applied.append({"op": kind, "device": device_name, "new_name": new_name})
         elif kind == "move_device":
             if "x" not in operation or "y" not in operation:
                 raise PTError("INVALID_ARGUMENT", "move_device requires x and y")
-            x = float(operation["x"])
-            y = float(operation["y"])
-            device.set_position(x, y)
-            applied.append({"op": kind, "device": device_name, "x": x, "y": y})
+            engine = _engine(device)
+            coord = engine.find("COORD_SETTINGS")
+            if coord is None:
+                coord = ET.SubElement(engine, "COORD_SETTINGS")
+            _set_text(coord, "X_COORD", f"{float(operation['x']):.2f}")
+            _set_text(coord, "Y_COORD", f"{float(operation['y']):.2f}")
+            applied.append(
+                {"op": kind, "device": device_name, "x": operation["x"], "y": operation["y"]}
+            )
         elif kind == "set_host_ip":
+            port_name = _choose_host_port(device, operation.get("port"), catalog)
             ip = operation.get("ip")
             mask = operation.get("mask")
             gateway = operation.get("gateway")
             dns = operation.get("dns")
             dhcp = operation.get("dhcp")
-            port = _select_host_port(device)
             if dhcp is not True:
                 if not ip or not mask:
                     raise PTError(
                         "INVALID_ARGUMENT",
                         "set_host_ip requires ip and mask unless dhcp=true",
                     )
-                _set_text(port._el, "IP", _validate_ipv4(str(ip), "address"))
-                _set_text(port._el, "SUBNET", _validate_mask(str(mask)))
+                _validate_ipv4(str(ip), "address")
+                _validate_mask(str(mask))
+                edit.set_ipv4(
+                    device,
+                    port_name,
+                    str(ip),
+                    str(mask),
+                    str(gateway) if gateway else None,
+                )
+            else:
+                engine = _engine(device)
+                if ip is not None:
+                    _set_text(_port_element(device, port_name, catalog), "IP", str(ip))
+                if mask is not None:
+                    _set_text(_port_element(device, port_name, catalog), "SUBNET", str(mask))
                 if gateway:
-                    _set_text(port._el, "PORT_GATEWAY", _validate_ipv4(str(gateway), "gateway"))
-            _set_text(port._el, "PORT_DHCP_ENABLE", "true" if dhcp is True else "false")
+                    gateway_port = _port_element(device, port_name, catalog)
+                    _set_text(gateway_port, "PORT_GATEWAY", str(gateway))
+                    _set_text(engine, "GATEWAY", str(gateway))
+            port_el = _port_element(device, port_name, catalog)
+            _set_text(port_el, "PORT_DHCP_ENABLE", "true" if dhcp is True else "false")
             if dns:
-                _set_text(port._el, "PORT_DNS", _validate_ipv4(str(dns), "DNS"))
-            if gateway:
-                _set_text(device.engine, "GATEWAY", _validate_ipv4(str(gateway), "gateway"))
+                _set_text(port_el, "PORT_DNS", _validate_ipv4(str(dns), "DNS"))
             applied.append(
                 {
                     "op": kind,
                     "device": device_name,
+                    "port": port_name,
                     "ip": ip,
                     "mask": mask,
                     "gateway": gateway,
@@ -280,44 +352,34 @@ def edit_project(
                 isinstance(line, str) for line in commands
             ):
                 raise PTError("INVALID_ARGUMENT", "commands must be a list of strings")
-            engine = device.engine
-            running = engine.find("RUNNINGCONFIG") if engine is not None else None
-            if running is None:
+            engine = _engine(device)
+            if engine.find("RUNNINGCONFIG") is None:
                 raise PTError(
                     "UNSUPPORTED",
                     f"Device {device_name!r} has no IOS running configuration",
                 )
             target = str(operation.get("target") or "both")
-            targets = [running]
-            startup = engine.find("STARTUPCONFIG") if engine is not None else None
-            if target in {"both", "startup"} and startup is not None:
-                targets.append(startup)
-            from pkt_core.xml.nodes import XmlElement, XmlText
-
-            for config_node in targets:
-                for line in list(config_node.find_all("LINE")):
-                    config_node.remove(line)
-                for command in commands:
-                    line = XmlElement(name=b"LINE")
-                    line.children = [XmlText(data=command.encode("utf-8"))]
-                    config_node.append(line)
-                config_node._dirty = True
+            tags = ["RUNNINGCONFIG"]
+            if target in {"both", "startup"} and engine.find("STARTUPCONFIG") is not None:
+                tags.append("STARTUPCONFIG")
+            for tag in tags:
+                edit.set_config(device, commands, tag=tag, replace=True)
             applied.append(
                 {
                     "op": kind,
                     "device": device_name,
                     "commands": len(commands),
-                    "targets": [node.name for node in targets],
+                    "targets": tags,
                 }
             )
         elif kind == "set_power":
             power = operation.get("power")
             if not isinstance(power, bool):
                 raise PTError("INVALID_ARGUMENT", "power must be true or false")
-            _set_text(device.engine, "POWER", "true" if power else "false")
+            _set_text(_engine(device), "POWER", "true" if power else "false")
             applied.append({"op": kind, "device": device_name, "power": power})
         elif kind == "set_description":
-            _set_text(device.engine, "DESCRIPTION", str(operation.get("description") or ""))
+            _set_text(_engine(device), "DESCRIPTION", str(operation.get("description") or ""))
             applied.append({"op": kind, "device": device_name})
         else:
             raise PTError(
@@ -330,21 +392,14 @@ def edit_project(
             )
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    backup_path = None
-    if output_path.exists() and backup:
-        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        backup_path = output_path.with_name(
-            f"{output_path.stem}.backup-{stamp}{output_path.suffix}"
-        )
-        shutil.copy2(output_path, backup_path)
-
-    temp_path = output_path.with_name(output_path.name + ".tmp")
+    backup_path = _backup_existing(output_path) if backup and output_path.exists() else None
+    temp = output_path.with_name(output_path.name + ".tmp")
     try:
-        pkt_core.encode(temp_path, lab.to_xml(), fmt=container.format_name)
-        os.replace(temp_path, output_path)
+        ptfile.encode(root, temp)
+        os.replace(temp, output_path)
     except Exception as exc:
         try:
-            temp_path.unlink()
+            temp.unlink()
         except OSError:
             pass
         raise PTError(
@@ -353,18 +408,13 @@ def edit_project(
             hint="The output file was not replaced",
         ) from exc
 
-    try:
-        check = pkt_core.open_lab(output_path)
-        summary = check.summary()
-    except Exception:
-        summary = {}
-
+    check = inspect_project(output_path)
     result = {
         "input": str(input_path),
         "output": str(output_path),
         "applied": applied,
-        "summary": summary,
-        "format": container.format_name,
+        "summary": check["summary"],
+        "version": check["version"],
     }
     if backup_path:
         result["backup_path"] = str(backup_path)
@@ -372,35 +422,166 @@ def edit_project(
 
 
 def diff_projects(before: Path, after: Path) -> dict[str, Any]:
-    pkt_core = _pkt_core()
+    ptforge = _ptforge()
+    ptfile = ptforge.ptfile
     try:
-        diff = pkt_core.diff_labs(
-            pkt_core.open_lab(before), pkt_core.open_lab(after)
-        )
+        left = _snapshot(ptfile.decode(before))
+        right = _snapshot(ptfile.decode(after))
     except Exception as exc:
         raise PTError("INVALID_ARGUMENT", f"Could not diff projects: {exc}") from exc
+
+    added = sorted(set(right["devices"]) - set(left["devices"]))
+    removed = sorted(set(left["devices"]) - set(right["devices"]))
+    changed = []
+    configs = []
+    for name in sorted(set(left["devices"]) & set(right["devices"])):
+        left_device = left["devices"][name]
+        right_device = right["devices"][name]
+        fields = {}
+        for field in ("model", "kind", "x", "y", "power", "description"):
+            if left_device[field] != right_device[field]:
+                fields[field] = [left_device[field], right_device[field]]
+        if left_device["interfaces"] != right_device["interfaces"]:
+            fields["interfaces"] = [
+                left_device["interfaces"],
+                right_device["interfaces"],
+            ]
+        if fields:
+            changed.append({"device": name, "fields": fields})
+        if left_device["config"] != right_device["config"]:
+            configs.append({"device": name})
+
+    links_added = sorted(right["links"] - left["links"])
+    links_removed = sorted(left["links"] - right["links"])
+    summary = []
+    if added:
+        summary.append(f"devices added: {', '.join(added)}")
+    if removed:
+        summary.append(f"devices removed: {', '.join(removed)}")
+    if changed:
+        summary.append(f"devices changed: {', '.join(item['device'] for item in changed)}")
+    if links_added:
+        summary.append(f"links added: {len(links_added)}")
+    if links_removed:
+        summary.append(f"links removed: {len(links_removed)}")
+    if configs:
+        summary.append(f"configs changed: {', '.join(item['device'] for item in configs)}")
+    if not summary:
+        summary.append("projects are identical")
     return {
-        "identical": bool(diff.identical),
-        "summary": list(diff.summary_lines()),
-        "devices": _jsonable(diff.devices),
-        "links": _jsonable(diff.links),
-        "configs": _jsonable(diff.configs),
-        "meta_changes": _jsonable(diff.meta_changes),
+        "identical": not (
+            added
+            or removed
+            or changed
+            or links_added
+            or links_removed
+            or configs
+            or left["version"] != right["version"]
+        ),
+        "summary": summary,
+        "devices": {"added": added, "removed": removed, "changed": changed},
+        "links": {"added": links_added, "removed": links_removed},
+        "configs": configs,
+        "meta_changes": {
+            "version": [left["version"], right["version"]],
+        }
+        if left["version"] != right["version"]
+        else {},
     }
 
 
-def _jsonable(value: Any) -> Any:
-    if dataclasses.is_dataclass(value):
-        return {
-            field.name: _jsonable(getattr(value, field.name))
-            for field in dataclasses.fields(value)
+def _snapshot(root: ET.Element) -> dict[str, Any]:
+    ptforge = _ptforge()
+    state = ptforge.state
+    devices: dict[str, dict[str, Any]] = {}
+    device_map = _device_map(root)
+    for name, device in device_map.items():
+        try:
+            row = state.device_state(root, name)
+        except Exception:
+            row = {"interfaces": [], "config_lines": []}
+        engine = _engine(device)
+        coord = engine.find("COORD_SETTINGS")
+        type_element = engine.find("TYPE")
+        devices[name] = {
+            "model": type_element.get("model") if type_element is not None else None,
+            "kind": type_element.text if type_element is not None else None,
+            "x": coord.findtext("X_COORD") if coord is not None else None,
+            "y": coord.findtext("Y_COORD") if coord is not None else None,
+            "power": (engine.findtext("POWER") or "true").lower() == "true",
+            "description": engine.findtext("DESCRIPTION") or "",
+            "interfaces": tuple(
+                (
+                    item.get("name"),
+                    item.get("ip"),
+                    item.get("mask"),
+                    item.get("gateway"),
+                    item.get("shutdown"),
+                    item.get("description"),
+                )
+                for item in row.get("interfaces", [])
+            ),
+            "config": tuple(row.get("config_lines") or []),
         }
-    if isinstance(value, dict):
-        return {str(key): _jsonable(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_jsonable(item) for item in value]
-    if isinstance(value, (str, int, float, bool)) or value is None:
-        return value
-    if hasattr(value, "__dict__"):
-        return {str(key): _jsonable(item) for key, item in vars(value).items()}
-    return str(value)
+    links = set()
+    for row in _link_rows(root):
+        links.add(
+            (
+                row["from_device"],
+                row["from_port"],
+                row["to_device"],
+                row["to_port"],
+                row["cable"],
+            )
+        )
+    return {
+        "version": root.findtext("VERSION") or "",
+        "devices": devices,
+        "links": links,
+    }
+
+
+def _choose_host_port(device: ET.Element, requested: Any, catalog: Any) -> str:
+    names = [name for name in catalog.port_names(device) if name]
+    if requested:
+        for name in names:
+            if name.casefold() == str(requested).casefold():
+                return name
+        raise PTError("PORT_NOT_FOUND", f"Interface {requested!r} not found")
+    for name in names:
+        if name.startswith(("FastEthernet", "GigabitEthernet", "Ethernet")):
+            return name
+    if names:
+        return names[0]
+    raise PTError("PORT_NOT_FOUND", "Device has no configurable port")
+
+
+def _port_element(device: ET.Element, port_name: str, catalog: Any) -> ET.Element:
+    index = catalog.port_index(device, port_name)
+    ports = catalog.ports(device)
+    if index is None or index >= len(ports):
+        raise PTError("PORT_NOT_FOUND", f"Interface {port_name!r} not found")
+    return ports[index]
+
+
+def _validate_ipv4(value: str, label: str) -> str:
+    try:
+        ipaddress.IPv4Address(value)
+    except ValueError as exc:
+        raise PTError("INVALID_ARGUMENT", f"Invalid IPv4 {label}: {value!r}") from exc
+    return value
+
+
+def _validate_mask(value: str) -> str:
+    try:
+        ipaddress.IPv4Network(f"0.0.0.0/{value}")
+    except ValueError as exc:
+        raise PTError("INVALID_ARGUMENT", f"Invalid subnet mask: {value!r}") from exc
+    return value
+
+
+def _backup_existing(path: Path) -> Path:
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    backup = path.with_name(f"{path.stem}.backup-{stamp}{path.suffix}")
+    shutil.copy2(path, backup)
+    return backup

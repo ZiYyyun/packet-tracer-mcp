@@ -4,46 +4,53 @@ from pathlib import Path
 
 import pytest
 
-pkt_core = pytest.importorskip("pkt_core")
-
-from pt_mcp.errors import PTError  # noqa: E402
-from pt_mcp.offline import diff_projects, edit_project, inspect_project  # noqa: E402
+from pt_mcp.errors import PTError
+from pt_mcp.offline import build_project, diff_projects, edit_project, inspect_project
 
 
 def make_sample(path: Path) -> Path:
-    lab = pkt_core.Lab()
-    lab.add_device(
-        model="2911",
-        name="R1",
-        x=200,
-        y=200,
-        ios_config=[
-            "hostname R1",
-            "interface GigabitEthernet0/0",
-            " ip address 192.168.1.1 255.255.255.0",
-            " no shutdown",
-            "end",
+    spec = {
+        "name": "sample",
+        "devices": [
+            {
+                "model": "2911",
+                "name": "R1",
+                "x": 200,
+                "y": 200,
+                "config": [
+                    "hostname R1",
+                    "interface GigabitEthernet0/0",
+                    "ip address 192.168.1.1 255.255.255.0",
+                    "no shutdown",
+                    "end",
+                ],
+            },
+            {"model": "2960-24TT", "name": "SW1", "x": 400, "y": 200},
+            {
+                "model": "PC-PT",
+                "name": "PC1",
+                "x": 600,
+                "y": 200,
+                "ipv4": "192.168.1.10/24,192.168.1.1",
+            },
         ],
-    )
-    lab.add_device(
-        model="PC-PT",
-        name="PC1",
-        x=500,
-        y=200,
-        pc_ip=("192.168.1.10", "255.255.255.0", "192.168.1.1"),
-    )
-    lab.connect("R1", "GigabitEthernet0/0", "PC1", "FastEthernet0")
-    lab.export(path)
+        "links": [
+            {"from": "R1", "to": "SW1"},
+            {"from": "PC1", "to": "SW1"},
+        ],
+    }
+    build_project(spec, path)
     return path
 
 
 def test_inspect_project(tmp_path: Path) -> None:
     source = make_sample(tmp_path / "sample.pkt")
     data = inspect_project(source)
-    assert data["summary"]["devices"] == 2
-    assert [device["name"] for device in data["devices"]] == ["R1", "PC1"]
-    assert any(link["from_device"] == "R1" for link in data["links"])
+    assert data["summary"]["devices"] == 3
+    assert data["summary"]["links"] == 2
+    assert {device["name"] for device in data["devices"]} == {"R1", "SW1", "PC1"}
     assert data["is_activity"] is False
+    assert data["version"].startswith("8.1.")
 
 
 def test_edit_project_roundtrip(tmp_path: Path) -> None:
@@ -69,22 +76,24 @@ def test_edit_project_roundtrip(tmp_path: Path) -> None:
                 "commands": [
                     "hostname CORE-R1",
                     "interface GigabitEthernet0/0",
-                    " ip address 10.0.0.1 255.255.255.0",
-                    " no shutdown",
+                    "ip address 10.0.0.1 255.255.255.0",
+                    "no shutdown",
                     "end",
                 ],
             },
         ],
     )
-    assert result["summary"]["devices"] == 2
-    reopened = pkt_core.open_lab(output)
-    assert reopened.device_named("CORE-R1") is not None
-    assert reopened.device_named("CORE-R1").position == (320.0, 220.0)
-    pc = reopened.device_named("PC1")
-    assert pc.ports[0]._el.find("IP").text == "10.0.0.10"
-    assert "10.0.0.1" in reopened.device_named("CORE-R1").engine.find(
-        "RUNNINGCONFIG"
-    ).text
+    assert result["summary"]["devices"] == 3
+    reopened = inspect_project(output)
+    assert "CORE-R1" in {device["name"] for device in reopened["devices"]}
+    core = next(device for device in reopened["devices"] if device["name"] == "CORE-R1")
+    assert core["x"] == 320.0
+    assert core["y"] == 220.0
+    assert any("10.0.0.1" in line for line in core["running_config"])
+    pc = next(device for device in reopened["devices"] if device["name"] == "PC1")
+    assert any(
+        interface["ip"] == "10.0.0.10" for interface in pc["interfaces"]
+    )
 
 
 def test_diff_projects(tmp_path: Path) -> None:
@@ -98,6 +107,26 @@ def test_diff_projects(tmp_path: Path) -> None:
     diff = diff_projects(source, output)
     assert diff["identical"] is False
     assert diff["summary"]
+    assert diff["devices"]["added"] == ["R9"]
+    assert diff["devices"]["removed"] == ["R1"]
+
+
+def test_build_project_creates_openable_file(tmp_path: Path) -> None:
+    output = tmp_path / "built.pkt"
+    result = build_project(
+        {
+            "devices": [
+                {"model": "PC-PT", "name": "PC1", "ipv4": "192.168.1.10/24"},
+                {"model": "PC-PT", "name": "PC2", "ipv4": "192.168.1.11/24"},
+            ],
+            "links": [{"from": "PC1", "to": "PC2", "cable": "cross"}],
+        },
+        output,
+    )
+    assert result["summary"]["devices"] == 2
+    assert output.exists()
+    inspected = inspect_project(output)
+    assert {device["name"] for device in inspected["devices"]} == {"PC1", "PC2"}
 
 
 def test_activity_requires_explicit_flag(tmp_path: Path) -> None:

@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/MCP-2.x-0EA5E9?style=for-the-badge" alt="MCP" />
   <img src="https://img.shields.io/badge/Packet%20Tracer-9.0.1-1BA0D7?style=for-the-badge" alt="Packet Tracer" />
   <img src="https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge" alt="License" />
-  <img src="https://img.shields.io/badge/Tests-20%20passed-16A34A?style=for-the-badge" alt="Tests" />
+  <img src="https://img.shields.io/badge/Tests-21%20passed-16A34A?style=for-the-badge" alt="Tests" />
 </p>
 
 <p>
@@ -60,9 +60,9 @@ flowchart LR
 **Requirements:** Python 3.11+、[uv](https://docs.astral.sh/uv/)、Cisco Packet Tracer 8.2+/9.0.1。
 
 ```powershell
-# 1. 创建环境并安装（含离线编辑可选依赖）
+# 1. 创建环境并安装（离线读写引擎已包含在基础依赖中）
 uv venv --python 3.12
-uv pip install -e ".[dev,offline]"
+uv pip install -e ".[dev]"
 
 # 2. 先离线试跑，不需要 Packet Tracer
 $env:PT_MCP_FAKE = "1"
@@ -115,7 +115,7 @@ MCP 客户端配置：
 
 ## Tools
 
-28 个工具，分两层；完整参数与错误码见 [需求文档](docs/需求文档.md)。
+29 个工具，分两层；完整参数与错误码见 [需求文档](docs/需求文档.md)。
 
 | Group | Tools | What it does |
 | --- | --- | --- |
@@ -124,13 +124,34 @@ MCP 客户端配置：
 | Topology | `pt_get_topology`, `pt_get_device_info`, `pt_add_device`, `pt_remove_device`, `pt_rename_device`, `pt_move_device`, `pt_add_module`, `pt_add_link`, `pt_remove_link`, `pt_set_power` | 设备、模块、链路与画布位置 |
 | Configure | `pt_cli`, `pt_configure_host`, `pt_host_command` | 分步 IOS 控制台、主机 IP、PC 终端命令 |
 | Verify | `pt_verify_connectivity`, `pt_set_simulation_mode`, `pt_send_pdu`, `pt_step_simulation`, `pt_get_simulation_status`, `pt_get_pdu_results`, `pt_screenshot` | ping/PDU、仿真步进、结果与截图 |
-| Offline | `pt_pkt_inspect`, `pt_pkt_edit`, `pt_pkt_diff` | 不启动 PT 的工程检查、编辑与差异比较 |
+| Offline | `pt_pkt_build`, `pt_pkt_inspect`, `pt_pkt_edit`, `pt_pkt_diff` | 不启动 PT 的新建、检查、编辑与差异比较 |
 
 > 扩展在握手时上报 `capabilities`。某项 IPC 能力缺失时，对应工具返回 `UNSUPPORTED`，并给出升级/降级提示。
 
 ## Offline editing
 
-安装 `.[offline]` 后，可直接修改工程文件并输出新文件：
+离线引擎已包含在基础依赖中。可以直接从 spec 生成新 `.pkt`：
+
+```json
+{
+  "name": "pt_pkt_build",
+  "arguments": {
+    "output_path": "C:/labs/branch.pkt",
+    "spec": {
+      "devices": [
+        {"model": "2911", "name": "R1",
+         "config": ["hostname R1", "interface GigabitEthernet0/0",
+                    "ip address 10.10.0.254 255.255.255.0", "no shutdown", "end"]},
+        {"model": "2960-24TT", "name": "SW1"},
+        {"model": "PC-PT", "name": "PC1", "ipv4": "10.10.0.11/24,10.10.0.254"}
+      ],
+      "links": [{"from": "R1", "to": "SW1"}, {"from": "PC1", "to": "SW1"}]
+    }
+  }
+}
+```
+
+也可以直接修改工程文件并输出新文件：
 
 ```json
 {
@@ -156,7 +177,7 @@ MCP 客户端配置：
 - 默认写 `<input>.edited.<suffix>`，不修改原文件；覆盖已有输出前自动备份。
 - 写后重新解析输出；失败不替换目标文件。
 - `.pka` 需显式 `allow_activity=true`；不绕过活动密码、不读取答案。
-- 离线编辑依赖可选安装的 `pkt-core`（GPL-3.0）；主包仍为 MIT。
+- 离线引擎使用 `dsh-ptforge`（MIT）；其 `ptcrypto` 子包包含来自 strykey/pka-decipher 的 Twofish/EAX 实现，上游未声明许可证，商业分发前请阅读其 NOTICE。
 
 ## Compatibility
 
@@ -165,7 +186,7 @@ MCP 客户端配置：
 | Server | Python `>=3.11`；`mcp>=2.3,<3` |
 | Packet Tracer | **9.0.1** 主验证；8.2.x 在支持范围内（待真机验证） |
 | Extension | PT Script Engine（ES5）；QtWebEngine WebView |
-| Offline | `pkt-core 0.2.x`（可选） |
+| Offline | `dsh-ptforge 0.1.x`（基础依赖；PT 8.1 骨架，9.x 可打开） |
 | OS | Windows 10/11（当前）；macOS/Linux 后续 |
 
 `pt_status` 会返回：
@@ -192,11 +213,11 @@ MCP 客户端配置：
 
 ## Status
 
-- [x] MCP Server、28 个工具、Resources / Prompts
+- [x] MCP Server、29 个工具、Resources / Prompts
 - [x] WebSocket + 文件邮箱桥接
 - [x] PT 扩展 ES5 源码与 WebView
-- [x] 离线 `.pkt/.pka` 检查、编辑、diff
-- [x] Python 20 项 + Node 5 项测试，`ruff` / `mypy` 通过
+- [x] 离线 `.pkt/.pka` 新建、检查、编辑、diff
+- [x] Python 21 项 + Node 5 项测试，`ruff` / `mypy` 通过
 - [ ] 通过 PT Scripting Interface 打包 `.pts`，完成 PT 9.0.1 真机联调
 - [ ] 活动检查、macOS/Linux 正式支持
 
@@ -213,7 +234,7 @@ docs/                需求、开发规划、README 动图资源
 
 ## License
 
-主包采用 MIT；离线 extra 使用 GPL-3.0 的 `pkt-core`，单独安装、独立声明。详见 [LICENSE](LICENSE)。
+主包采用 MIT；离线引擎 `dsh-ptforge` 亦为 MIT，但其加密子包的上游许可证需单独确认。详见 [LICENSE](LICENSE)。
 
 本项目为社区项目，与 Cisco Systems 无隶属或背书关系。
 

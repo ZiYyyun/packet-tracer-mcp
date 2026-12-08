@@ -63,8 +63,7 @@ def register_offline_tools(server: MCPServer, settings: Settings) -> None:
         description=(
             "Inspect a local .pkt/.pka without starting Packet Tracer. Returns device "
             "names/models/positions/ports, IP settings, running config, links and "
-            "activity metadata. Requires the optional 'offline' dependency. Never "
-            "returns activity passwords or answer keys."
+            "activity metadata. Never returns activity passwords or answer keys."
         ),
         annotations=read_only,
     )
@@ -78,14 +77,48 @@ def register_offline_tools(server: MCPServer, settings: Settings) -> None:
         return await _wrap(_in_thread(offline.inspect_project, project))
 
     @server.tool(
+        name="pt_pkt_build",
+        description=(
+            "Build a brand-new .pkt offline from a declarative spec, without Packet "
+            "Tracer. Spec: {devices:[{model,name,x,y,config,startConfig,ipv4}], "
+            "links:[{from,to,fromPort,toPort,cable}]}. The output uses the PT 8.1 "
+            "skeleton and opens in PT 9.x."
+        ),
+        annotations=write,
+    )
+    async def pt_pkt_build(
+        spec: Annotated[
+            dict[str, Any],
+            Field(
+                description=(
+                    'Topology spec, e.g. {"devices":[{"model":"2911","name":"R1",'
+                    '"config":["hostname R1"]},{"model":"PC-PT","name":"PC1",'
+                    '"ipv4":"192.168.1.10/24,192.168.1.1"}],'
+                    '"links":[{"from":"R1","to":"PC1"}]}'
+                )
+            ),
+        ],
+        output_path: Annotated[str, Field(description="Target .pkt path")],
+        backup: Annotated[
+            bool, Field(description="Back up an existing output file before replacing it")
+        ] = True,
+    ) -> dict[str, Any]:
+        try:
+            target = _resolve_project(settings, output_path, must_exist=False)
+            return await _wrap(
+                _in_thread(offline.build_project, spec, target, backup=backup)
+            )
+        except PTError as exc:
+            return {"ok": False, "error": exc.to_dict()}
+
+    @server.tool(
         name="pt_pkt_edit",
         description=(
             "Edit a .pkt/.pka directly and write a new file without Packet Tracer. "
             "Supported operations: rename_device, move_device, set_host_ip, "
             "set_ios_config, set_power, set_description. The input is never modified "
             "unless output_path points to it; existing output is backed up first. "
-            "Editing .pka requires allow_activity=true. Requires the optional "
-            "'offline' dependency."
+            "Editing .pka requires allow_activity=true."
         ),
         annotations=write,
     )

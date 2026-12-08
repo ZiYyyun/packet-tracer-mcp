@@ -84,20 +84,29 @@ async def test_path_outside_allowed_roots_is_rejected(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_offline_inspect_and_edit_tools(tmp_path: Path) -> None:
-    pkt_core = pytest.importorskip("pkt_core")
-    lab = pkt_core.Lab()
-    lab.add_device(model="2911", name="R1")
-    lab.add_device(
-        model="PC-PT",
-        name="PC1",
-        pc_ip=("192.168.1.10", "255.255.255.0", "192.168.1.1"),
-    )
-    lab.connect("R1", "GigabitEthernet0/0", "PC1", "FastEthernet0")
-    source = tmp_path / "sample.pkt"
-    lab.export(source)
-
+async def test_offline_build_inspect_edit_tools(tmp_path: Path) -> None:
     server = create_server(FakeAdapter(), make_settings(tmp_path))
+    source = tmp_path / "sample.pkt"
+    built = await server.call_tool(
+        "pt_pkt_build",
+        {
+            "output_path": str(source),
+            "spec": {
+                "devices": [
+                    {"model": "2911", "name": "R1"},
+                    {
+                        "model": "PC-PT",
+                        "name": "PC1",
+                        "ipv4": "192.168.1.10/24,192.168.1.1",
+                    },
+                ],
+                "links": [{"from": "R1", "to": "PC1"}],
+            },
+        },
+    )
+    assert built.structured_content["ok"] is True
+    assert source.exists()
+
     inspected = await server.call_tool("pt_pkt_inspect", {"path": str(source)})
     assert inspected.structured_content["ok"] is True
     assert inspected.structured_content["data"]["summary"]["devices"] == 2
