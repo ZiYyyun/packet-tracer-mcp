@@ -1,9 +1,9 @@
 """Offline .pkt/.pka inspection, building and editing.
 
-The container engine is `dsh-ptforge` (MIT), which ships the PT 8.1 skeleton,
-device templates and the Twofish-EAX codec. It can open PT 9.x files too and
-re-encodes them without changing their XML version. Keep this module free of
-MCP concerns so it can be tested and used from plain Python.
+The container engine is vendored from dsh-ptforge (MIT): it ships the PT 8.1
+skeleton, device templates and the Twofish-EAX codec. It can open PT 9.x files
+too and re-encodes them without changing their XML version. Keep this module
+free of MCP concerns so it can be tested and used from plain Python.
 """
 
 from __future__ import annotations
@@ -14,32 +14,14 @@ import shutil
 import xml.etree.ElementTree as ET
 from datetime import datetime
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 from .errors import PTError
-
-_PTFORGE: SimpleNamespace | None = None
-
-
-def _ptforge() -> SimpleNamespace:
-    global _PTFORGE
-    if _PTFORGE is not None:
-        return _PTFORGE
-    try:
-        from ptforge import catalog, edit, spec, state
-        from ptforge.ptcrypto import ptfile
-    except ImportError as exc:
-        raise PTError(
-            "OFFLINE_EXTRA_MISSING",
-            "Offline .pkt/.pka support requires the dsh-ptforge package",
-            recoverable=False,
-            hint="Install the project dependencies again: uv pip install -e .",
-        ) from exc
-    _PTFORGE = SimpleNamespace(
-        catalog=catalog, edit=edit, spec=spec, state=state, ptfile=ptfile
-    )
-    return _PTFORGE
+from .pkt import catalog as pkt_catalog
+from .pkt import edit as pkt_edit
+from .pkt import spec as pkt_spec
+from .pkt import state as pkt_state
+from .pkt.ptcrypto import ptfile as pkt_file
 
 
 def _set_text(parent: ET.Element, tag: str, value: str) -> ET.Element:
@@ -116,12 +98,9 @@ def _link_rows(root: ET.Element) -> list[dict[str, Any]]:
 
 
 def inspect_project(path: Path) -> dict[str, Any]:
-    ptforge = _ptforge()
-    ptfile = ptforge.ptfile
-    state = ptforge.state
     try:
-        root = ptfile.decode(path)
-        state.describe(root)
+        root = pkt_file.decode(path)
+        pkt_state.describe(root)
     except Exception as exc:
         raise PTError(
             "INVALID_ARGUMENT",
@@ -136,7 +115,7 @@ def inspect_project(path: Path) -> dict[str, Any]:
             continue
         name = engine.findtext("NAME") or ""
         try:
-            row = state.device_state(root, name)
+            row = pkt_state.device_state(root, name)
         except Exception:
             row = {"interfaces": [], "config_lines": []}
         coord = engine.find("COORD_SETTINGS")
@@ -191,7 +170,6 @@ def build_project(
     *,
     backup: bool = True,
 ) -> dict[str, Any]:
-    ptforge = _ptforge()
     if output_path.suffix.lower() != ".pkt":
         raise PTError(
             "INVALID_ARGUMENT",
@@ -206,7 +184,7 @@ def build_project(
     )
     temp = output_path.with_name(output_path.name + ".tmp")
     try:
-        ptforge.spec.build_from_spec(spec_data, temp)
+        pkt_spec.build_from_spec(spec_data, temp)
         os.replace(temp, output_path)
     except Exception as exc:
         try:
@@ -252,12 +230,8 @@ def edit_project(
     if not operations:
         raise PTError("INVALID_ARGUMENT", "operations must not be empty")
 
-    ptforge = _ptforge()
-    ptfile = ptforge.ptfile
-    edit = ptforge.edit
-    catalog = ptforge.catalog
     try:
-        root = ptfile.decode(input_path)
+        root = pkt_file.decode(input_path)
     except Exception as exc:
         raise PTError(
             "INVALID_ARGUMENT",
@@ -284,7 +258,7 @@ def edit_project(
                 for name in _device_map(root)
             ):
                 raise PTError("INVALID_ARGUMENT", f"Device {new_name!r} already exists")
-            edit.rename(device, new_name)
+            pkt_edit.rename(device, new_name)
             applied.append({"op": kind, "device": device_name, "new_name": new_name})
         elif kind == "move_device":
             if "x" not in operation or "y" not in operation:
@@ -299,7 +273,7 @@ def edit_project(
                 {"op": kind, "device": device_name, "x": operation["x"], "y": operation["y"]}
             )
         elif kind == "set_host_ip":
-            port_name = _choose_host_port(device, operation.get("port"), catalog)
+            port_name = _choose_host_port(device, operation.get("port"), pkt_catalog)
             ip = operation.get("ip")
             mask = operation.get("mask")
             gateway = operation.get("gateway")
@@ -313,7 +287,7 @@ def edit_project(
                     )
                 _validate_ipv4(str(ip), "address")
                 _validate_mask(str(mask))
-                edit.set_ipv4(
+                pkt_edit.set_ipv4(
                     device,
                     port_name,
                     str(ip),
@@ -323,14 +297,18 @@ def edit_project(
             else:
                 engine = _engine(device)
                 if ip is not None:
-                    _set_text(_port_element(device, port_name, catalog), "IP", str(ip))
+                    _set_text(
+                        _port_element(device, port_name, pkt_catalog), "IP", str(ip)
+                    )
                 if mask is not None:
-                    _set_text(_port_element(device, port_name, catalog), "SUBNET", str(mask))
+                    _set_text(
+                        _port_element(device, port_name, pkt_catalog), "SUBNET", str(mask)
+                    )
                 if gateway:
-                    gateway_port = _port_element(device, port_name, catalog)
+                    gateway_port = _port_element(device, port_name, pkt_catalog)
                     _set_text(gateway_port, "PORT_GATEWAY", str(gateway))
                     _set_text(engine, "GATEWAY", str(gateway))
-            port_el = _port_element(device, port_name, catalog)
+            port_el = _port_element(device, port_name, pkt_catalog)
             _set_text(port_el, "PORT_DHCP_ENABLE", "true" if dhcp is True else "false")
             if dns:
                 _set_text(port_el, "PORT_DNS", _validate_ipv4(str(dns), "DNS"))
@@ -363,7 +341,7 @@ def edit_project(
             if target in {"both", "startup"} and engine.find("STARTUPCONFIG") is not None:
                 tags.append("STARTUPCONFIG")
             for tag in tags:
-                edit.set_config(device, commands, tag=tag, replace=True)
+                pkt_edit.set_config(device, commands, tag=tag, replace=True)
             applied.append(
                 {
                     "op": kind,
@@ -395,7 +373,7 @@ def edit_project(
     backup_path = _backup_existing(output_path) if backup and output_path.exists() else None
     temp = output_path.with_name(output_path.name + ".tmp")
     try:
-        ptfile.encode(root, temp)
+        pkt_file.encode(root, temp)
         os.replace(temp, output_path)
     except Exception as exc:
         try:
@@ -422,11 +400,9 @@ def edit_project(
 
 
 def diff_projects(before: Path, after: Path) -> dict[str, Any]:
-    ptforge = _ptforge()
-    ptfile = ptforge.ptfile
     try:
-        left = _snapshot(ptfile.decode(before))
-        right = _snapshot(ptfile.decode(after))
+        left = _snapshot(pkt_file.decode(before))
+        right = _snapshot(pkt_file.decode(after))
     except Exception as exc:
         raise PTError("INVALID_ARGUMENT", f"Could not diff projects: {exc}") from exc
 
@@ -491,13 +467,11 @@ def diff_projects(before: Path, after: Path) -> dict[str, Any]:
 
 
 def _snapshot(root: ET.Element) -> dict[str, Any]:
-    ptforge = _ptforge()
-    state = ptforge.state
     devices: dict[str, dict[str, Any]] = {}
     device_map = _device_map(root)
     for name, device in device_map.items():
         try:
-            row = state.device_state(root, name)
+            row = pkt_state.device_state(root, name)
         except Exception:
             row = {"interfaces": [], "config_lines": []}
         engine = _engine(device)

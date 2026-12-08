@@ -60,7 +60,7 @@ flowchart LR
 **Requirements:** Python 3.11+、[uv](https://docs.astral.sh/uv/)、Cisco Packet Tracer 8.2+/9.0.1。
 
 ```powershell
-# 1. 创建环境并安装（离线读写引擎已包含在基础依赖中）
+# 1. 创建环境并安装（内置离线读写引擎，无需额外依赖）
 uv venv --python 3.12
 uv pip install -e ".[dev]"
 
@@ -130,7 +130,7 @@ MCP 客户端配置：
 
 ## Offline editing
 
-离线引擎已包含在基础依赖中。可以直接从 spec 生成新 `.pkt`：
+离线引擎已内置。可以直接从 spec 生成新 `.pkt`：
 
 ```json
 {
@@ -177,7 +177,7 @@ MCP 客户端配置：
 - 默认写 `<input>.edited.<suffix>`，不修改原文件；覆盖已有输出前自动备份。
 - 写后重新解析输出；失败不替换目标文件。
 - `.pka` 需显式 `allow_activity=true`；不绕过活动密码、不读取答案。
-- 离线引擎使用 `dsh-ptforge`（MIT）；其 `ptcrypto` 子包包含来自 strykey/pka-decipher 的 Twofish/EAX 实现，上游未声明许可证，商业分发前请阅读其 NOTICE。
+- 离线引擎内置自 `dsh-ptforge`（MIT）；其 `ptcrypto` 子包包含来自 strykey/pka-decipher 的 Twofish/EAX 实现，上游未声明许可证，商业分发前请阅读 [NOTICE](NOTICE)。
 
 ## Compatibility
 
@@ -186,7 +186,7 @@ MCP 客户端配置：
 | Server | Python `>=3.11`；`mcp>=2.3,<3` |
 | Packet Tracer | **9.0.1** 主验证；8.2.x 在支持范围内（待真机验证） |
 | Extension | PT Script Engine（ES5）；QtWebEngine WebView |
-| Offline | `dsh-ptforge 0.1.x`（基础依赖；PT 8.1 骨架，9.x 可打开） |
+| Offline | 内置引擎（vendored dsh-ptforge；PT 8.1 骨架，9.x 可打开） |
 | OS | Windows 10/11（当前）；macOS/Linux 后续 |
 
 `pt_status` 会返回：
@@ -234,7 +234,7 @@ docs/                需求、开发规划、README 动图资源
 
 ## License
 
-主包采用 MIT；离线引擎 `dsh-ptforge` 亦为 MIT，但其加密子包的上游许可证需单独确认。详见 [LICENSE](LICENSE)。
+主包采用 MIT；离线引擎内置自 MIT 的 `dsh-ptforge`，但其加密子包的上游许可证需单独确认。详见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)。
 
 本项目为社区项目，与 Cisco Systems 无隶属或背书关系。
 

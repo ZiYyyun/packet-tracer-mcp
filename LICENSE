@@ -20,7 +20,8 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-Note: offline .pkt/.pka support depends on dsh-ptforge (MIT). Its ptcrypto
-subpackage includes a Twofish/EAX implementation from strykey/pka-decipher;
-that upstream project declares no license and is not covered by dsh-ptforge's
-MIT license. Review the dsh-ptforge NOTICE before commercial distribution.
+Note: offline .pkt/.pka support includes code vendored from dsh-ptforge (MIT).
+Its ptcrypto subpackage includes a Twofish/EAX implementation from
+strykey/pka-decipher; that upstream project declares no license and is not
+covered by dsh-ptforge's MIT license. Review NOTICE and the copy under
+third_party/dsh-ptforge before commercial distribution.

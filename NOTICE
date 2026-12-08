@@ -1,0 +1,16 @@
+Packet Tracer MCP — Third-Party Notices
+========================================
+
+Offline .pkt/.pka support includes code and assets vendored from
+dsh-ptforge (https://github.com/chiyan11/dsh-ptforge), distributed under the
+MIT License. The original license and notice are reproduced under
+third_party/dsh-ptforge/.
+
+The vendored ptcrypto subpackage includes a Twofish/EAX implementation derived
+from strykey/pka-decipher. That upstream project declares no license and is not
+covered by dsh-ptforge's MIT license. Commercial redistribution requires an
+independent legal review or replacement of that cipher implementation.
+
+Packet Tracer MCP is not affiliated with, endorsed by, or supported by Cisco
+Systems, Inc. Cisco, Cisco Packet Tracer, and IOS are trademarks of Cisco
+Systems, Inc.

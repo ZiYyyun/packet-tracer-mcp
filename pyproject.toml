@@ -15,7 +15,6 @@ dependencies = [
   "mcp>=2.3,<3",
   "pydantic>=2.10,<3",
   "websockets>=15,<18",
-  "dsh-ptforge>=0.1.1,<0.2",
 ]
 
 [project.optional-dependencies]
@@ -43,6 +42,11 @@ testpaths = ["tests"]
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+# Vendored from dsh-ptforge; keep upstream formatting and attribution.
+exclude = ["src/pt_mcp/pkt"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+exclude = ["src/pt_mcp/pkt"]
