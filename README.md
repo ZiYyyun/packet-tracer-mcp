@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/MCP-2.x-0EA5E9?style=for-the-badge" alt="MCP" />
   <img src="https://img.shields.io/badge/Packet%20Tracer-9.0.1-1BA0D7?style=for-the-badge" alt="Packet Tracer" />
   <img src="https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge" alt="License" />
-  <img src="https://img.shields.io/badge/Tests-22%20passed-16A34A?style=for-the-badge" alt="Tests" />
+  <img src="https://img.shields.io/badge/Tests-33%20passed-16A34A?style=for-the-badge" alt="Tests" />
 </p>
 
 <p>
@@ -115,7 +115,7 @@ MCP 客户端配置：
 
 ## Tools
 
-30 个工具，分两层；完整参数与错误码见 [需求文档](docs/需求文档.md)。
+37 个工具，分四层；完整参数与错误码见 [需求文档](docs/需求文档.md)。
 
 | Group | Tools | What it does |
 | --- | --- | --- |
@@ -124,9 +124,26 @@ MCP 客户端配置：
 | Topology | `pt_get_topology`, `pt_get_device_info`, `pt_add_device`, `pt_remove_device`, `pt_rename_device`, `pt_move_device`, `pt_add_module`, `pt_add_link`, `pt_remove_link`, `pt_set_power` | 设备、模块、链路与画布位置 |
 | Configure | `pt_cli`, `pt_configure_host`, `pt_host_command` | 分步 IOS 控制台、主机 IP、PC 终端命令 |
 | Verify | `pt_verify_connectivity`, `pt_set_simulation_mode`, `pt_send_pdu`, `pt_step_simulation`, `pt_get_simulation_status`, `pt_get_pdu_results`, `pt_screenshot` | ping/PDU、仿真步进、结果与截图 |
+| Planning | `pt_list_templates`, `pt_plan_topology`, `pt_validate_plan`, `pt_generate_configs`, `pt_full_build`, `pt_health_check`, `pt_diff_plan` | 离线规划整套实验：子网/链路/IP/路由/DHCP、校验、生成配置、一键部署、健康检查与计划差异 |
 | Offline | `pt_pkt_build`, `pt_pkt_inspect`, `pt_pkt_edit`, `pt_pkt_repair`, `pt_pkt_diff` | 不启动 PT 的新建、检查、编辑、修复与差异比较 |
 
 > 扩展在握手时上报 `capabilities`。某项 IPC 能力缺失时，对应工具返回 `UNSUPPORTED`，并给出升级/降级提示。
+
+### Resources / Prompts
+
+- Resources：`pt://status`、`pt://topology`、`pt://catalog`、`pt://templates`、`pt://guide`、`pt://capabilities`。
+- Prompts：`build-lab`、`plan-lab`、`repair-pkt`、`troubleshoot-connectivity`。
+- `pt://capabilities` 会动态汇总当前注册的工具、资源与支持的整体流程，便于 Agent 自检。
+
+### One-command skill install
+
+把内置 Agent Skill 安装到 Claude Code / 兼容目录：
+
+```powershell
+uv run pt-mcp install-skill
+# 或指定目录
+uv run pt-mcp install-skill --dest C:\Users\you\.claude\skills
+```
 
 ## Offline editing
 
@@ -227,11 +244,13 @@ MCP 客户端配置：
 
 ## Status
 
-- [x] MCP Server、30 个工具、Resources / Prompts
+- [x] MCP Server、37 个工具、6 Resources / 4 Prompts
 - [x] WebSocket + 文件邮箱桥接
 - [x] PT 扩展 ES5 源码与 WebView
 - [x] 离线 `.pkt/.pka` 新建、检查、编辑、修复、diff
-- [x] Python 22 项 + Node 5 项测试，`ruff` / `mypy` 通过
+- [x] 规划 → 校验 → 配置生成 → 部署 → 健康检查 → 差异比对完整流水线
+- [x] Python 33 项 + Node 5 项测试，`ruff` / `mypy` 通过
+- [x] `pt-mcp install-skill` 一键安装 Agent Skill
 - [ ] 通过 PT Scripting Interface 打包 `.pts`，完成 PT 9.0.1 真机联调
 - [ ] 活动检查、macOS/Linux 正式支持
 

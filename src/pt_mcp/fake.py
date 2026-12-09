@@ -493,6 +493,20 @@ class FakeAdapter:
             row.cli_mode = "enable"
             row.current_interface = None
             return "", True
+        if lowered == "exit":
+            row.current_interface = None
+            return "", True
+        if lowered.startswith(
+            (
+                "ip dhcp pool ",
+                "network ",
+                "default-router ",
+                "dns-server ",
+                "router ospf ",
+                "ip route ",
+            )
+        ):
+            return "", True
         if lowered.startswith("hostname "):
             row.hostname = text.split(None, 1)[1]
             return "", True

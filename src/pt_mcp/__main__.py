@@ -45,7 +45,12 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def main(argv: list[str] | None = None) -> None:
-    args = _parse_args(argv)
+    args_list = list(sys.argv[1:] if argv is None else argv)
+    if args_list[:1] == ["install-skill"]:
+        from .skill_install import main as install_skill
+
+        raise SystemExit(install_skill(args_list[1:]))
+    args = _parse_args(args_list)
     settings = Settings.load()
     level = (args.log_level or settings.log_level or "INFO").upper()
     logging.basicConfig(

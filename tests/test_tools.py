@@ -84,6 +84,58 @@ async def test_path_outside_allowed_roots_is_rejected(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
+async def test_planning_tools_and_full_build(tmp_path: Path) -> None:
+    server = create_server(FakeAdapter(), make_settings(tmp_path))
+    templates = await server.call_tool("pt_list_templates", {})
+    assert templates.structured_content["ok"] is True
+    assert "single_lan" in {
+        row["name"] for row in templates.structured_content["data"]["templates"]
+    }
+
+    planned = await server.call_tool(
+        "pt_plan_topology",
+        {
+            "request": {
+                "template": "single_lan",
+                "pcs_per_lan": 2,
+                "routing": "static",
+            }
+        },
+    )
+    assert planned.structured_content["ok"] is True
+    plan = planned.structured_content["data"]["plan"]
+    assert plan["summary"]["devices"] == 4
+
+    validated = await server.call_tool("pt_validate_plan", {"plan": plan})
+    assert validated.structured_content["ok"] is True
+
+    generated = await server.call_tool("pt_generate_configs", {"plan": plan})
+    assert "R1" in generated.structured_content["data"]["ios"]
+
+    built = await server.call_tool(
+        "pt_full_build",
+        {
+            "request": {
+                "template": "single_lan",
+                "pcs_per_lan": 2,
+                "routing": "none",
+            },
+            "deploy": True,
+            "verify": False,
+        },
+    )
+    assert built.structured_content["ok"] is True
+    assert built.structured_content["data"]["deployed"] is True
+
+    health = await server.call_tool("pt_health_check", {})
+    assert health.structured_content["ok"] is True
+    diff = await server.call_tool(
+        "pt_diff_plan", {"plan": built.structured_content["data"]["plan"]}
+    )
+    assert diff.structured_content["data"]["match"] is True
+
+
+@pytest.mark.asyncio
 async def test_offline_build_inspect_edit_tools(tmp_path: Path) -> None:
     server = create_server(FakeAdapter(), make_settings(tmp_path))
     source = tmp_path / "sample.pkt"
